@@ -240,6 +240,29 @@ test('computeSafeWatermark is monotonic: it never moves backwards', () => {
   assert.equal(computeSafeWatermark([a, b], [{ observations: [a] }], current), current);
 });
 
+test('computeSafeWatermark: a sub-millisecond captured_at cannot pin the cursor', () => {
+  // Postgres keeps microseconds, `Date` keeps milliseconds. `…:35.406794`
+  // truncates to `…:35.406`, equal to the stored watermark, and Foundation's
+  // exclusive `since` then re-serves the row on every poll forever.
+  const pinned = '2026-12-01T16:51:35.406Z';
+  const row = obs('2026-12-01T16:51:35.406794Z', 'A', '2026-12-01T16:51:35.406794Z', 'a');
+  row.captured_at = '2026-12-01T16:51:35.406794Z';
+  const wm = computeSafeWatermark([row], [{ observations: [row] }], pinned);
+  assert.equal(wm, '2026-12-01T16:51:35.407Z');
+  // And it is far enough past the row that `captured_at > since` excludes it.
+  assert.ok(Date.parse(row.captured_at) < Date.parse(wm));
+});
+
+test('computeSafeWatermark: the millisecond step does not skip an unfinalized row', () => {
+  const pinned = '2026-12-01T16:51:35.406Z';
+  const done = obs('2026-12-01T16:51:35.406794Z', 'A', '2026-12-01T16:51:35.406794Z', 'done');
+  done.captured_at = '2026-12-01T16:51:35.406794Z';
+  const pending = obs('2026-12-01T16:51:35.4067Z', 'A', '2026-12-01T16:51:35.4067Z', 'pending');
+  pending.captured_at = '2026-12-01T16:51:35.4067Z';
+  // A refusal leaves `pending` unfinalized: the cursor must stay put, not jump.
+  assert.equal(computeSafeWatermark([done, pending], [{ observations: [done] }], pinned), pinned);
+});
+
 // --- skip-if-exists: a conservative re-fetch never re-spends tokens ---------
 
 test('a cluster whose episode already exists is skipped, not re-synthesized', async () => {

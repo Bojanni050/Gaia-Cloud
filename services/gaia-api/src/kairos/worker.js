@@ -26,6 +26,15 @@
  * Because Foundation's `since` is exclusive, that guarantee means the next fetch
  * re-returns exactly the unfinalized observations — never fewer.
  *
+ * SUB-MILLISECOND CAPTURED_AT (2026-12-01): the guarantee has one edge. Postgres
+ * stores `captured_at` to the microsecond and `Date` truncates to milliseconds, so
+ * the batch max can *equal* the stored watermark (`…:35.406794` -> `…:35.406`).
+ * The monotonic rule then returned the unchanged watermark, and the exclusive
+ * `since` served the same row every 30 s indefinitely — a single non-clusterable
+ * chat-import row froze the whole pipeline until a later observation arrived.
+ * When the whole batch is finalized and nothing would advance, the cursor now
+ * moves one millisecond past the watermark (see `computeSafeWatermark`).
+ *
  * Failure-safety, both mirroring Foundation's own reflection job
  * (server/hypothesisReflectionSync.js):
  *   1. Only CLOSED clusters are finalized (the clusterer's trailing open run is
@@ -136,6 +145,23 @@ function computeSafeWatermark(batch, finalizedClusters, currentWatermark) {
     return new Date(v).getTime();
   };
 
+  // `Date` drops everything below a millisecond; Postgres does not. `…:35.406794`
+  // and `…:35.406` both read as 406 ms, yet Foundation's exclusive `since` can
+  // tell them apart — the row above the cursor is served again. This keeps the
+  // sub-millisecond remainder so the caller can see the difference.
+  const instant = (o) => {
+    const v = o && o.captured_at != null ? o.captured_at : null;
+    if (v == null) return NaN;
+    const text = String(v);
+    const base = new Date(text).getTime();
+    if (!Number.isFinite(base)) return NaN;
+    const dot = text.indexOf('.');
+    if (dot === -1) return base;
+    const digits = /^(\d+)/.exec(text.slice(dot + 1));
+    if (!digits || digits[1].length <= 3) return base;
+    return base + Number(`0.${digits[1].slice(3)}`);
+  };
+
   const finalizedIds = new Set();
   for (const cluster of finalizedClusters || []) {
     for (const o of (cluster && cluster.observations) || []) {
@@ -159,7 +185,17 @@ function computeSafeWatermark(batch, finalizedClusters, currentWatermark) {
 
   const currentMs = currentWatermark ? new Date(currentWatermark).getTime() : null;
   if (next == null) return currentWatermark || null;
-  if (currentMs != null && next <= currentMs) return currentWatermark;
+  if (currentMs != null && next <= currentMs) {
+    // Everything in the batch is finalized, yet the batch max truncates onto the
+    // cursor while still being strictly above it (a sub-millisecond captured_at).
+    // Nothing below is left to protect, so step one millisecond past the cursor:
+    // enough to exclude the row, small enough to skip nothing.
+    const maxInstant = Math.max(...batch.map(instant).filter(Number.isFinite));
+    if (unfinalized.length === 0 && Number.isFinite(maxInstant) && maxInstant > currentMs) {
+      return new Date(currentMs + 1).toISOString();
+    }
+    return currentWatermark;
+  }
   return new Date(next).toISOString();
 }
 
