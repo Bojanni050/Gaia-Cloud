@@ -16,9 +16,11 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createApp } = require('../src/server');
+const { ISOLATED_COGNITION } = require('./helpers/isolatedCognition');
 
 // Mock environment for testing
 const testEnv = {
+  ...ISOLATED_COGNITION,
   PORT: '0',
   SOUL_PATH: path.resolve(__dirname, '../identity/soul.md'),
   GAIA_API_TOKEN: 'test-token',

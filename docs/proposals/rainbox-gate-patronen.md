@@ -54,9 +54,16 @@ echte pool (`DATABASE_URL`) en vervingen `pool.query` per test door een fake. EÃ
 vergeten override zou testquery's tegen die database hebben laten lopen.
 **Opgelost:** in een testrun negeert `services/cognition/src/db/pool.js`
 `DATABASE_URL` en weigert elke query; alleen `COGNITION_TEST_DATABASE_URL` kan een
-aparte database opgeven (`test/poolGuard.test.js`). gaia-api importeert geen `pg`;
-het risico daar zit in HTTP-clients naar Hindsight, Foundation en Cognition en is
-nog niet nagelopen.
+aparte database opgeven (`test/poolGuard.test.js`).
+
+gaia-api importeert geen `pg`; het risico zat in HTTP. `createApp()` zonder
+`COGNITION_URL` startte de drie achtergrondscans, die het echte
+standaardadres van Cognition bevroegen en hypotheses konden laten verlopen of
+promoveren. **Opgelost:** `cognitionClient.js` weigert dat adres in een testrun,
+en de tests die `createApp()` gebruiken zetten de scans uit
+(`test/helpers/isolatedCognition.js`). Niet nagelopen: Hindsight en Foundation
+hebben in gaia-api geen hard-gecodeerd standaardadres in de gelezen code, maar ik
+heb ze niet met dezelfde val doorgelicht.
 
 ## 3. Voorstel
 
@@ -68,7 +75,7 @@ nog niet nagelopen.
    prompt-/drempelwijziging die via de gate gaat.
 3. **Terugvragen bij gelijke treffers** in retractie: eerst nagaan wat
    `memoryRetraction.js` nu doet bij twee even goede matches.
-4. **Test-DB-afdwinging:** Cognition gedaan (zie 2d); gaia-api nog open.
+4. **Test-DB-afdwinging:** Cognition en gaia-api gedaan (zie 2d).
 
 **Niet in dit voorstel:** child-process-supervisor, `LISTEN/NOTIFY` in plaats van
 `setInterval` (de scans in `beliefFormationScan.js` en `kairos/runtime.js` zijn

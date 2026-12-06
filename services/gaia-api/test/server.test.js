@@ -20,6 +20,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createApp } = require('../src/server');
+const { ISOLATED_COGNITION } = require('./helpers/isolatedCognition');
 
 const TOKEN = 'test-token';
 const NATIVE_BASE = 'http://fake-native.internal/v1';
@@ -42,6 +43,7 @@ fs.writeFileSync(FOUNDATION_ARTIFACT_PATH, JSON.stringify({
 
 function baseEnv(overrides = {}) {
   return {
+    ...ISOLATED_COGNITION,
     GAIA_API_TOKEN: TOKEN,
     HERMES_BASE_URL: HERMES_BASE,
     HERMES_MODEL: 'hermes-agent',

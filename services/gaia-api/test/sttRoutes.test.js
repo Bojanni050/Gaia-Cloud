@@ -14,6 +14,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createApp } = require('../src/server');
 const { MAX_AUDIO_BYTES } = require('../src/speech/mistralStt');
+const { ISOLATED_COGNITION } = require('./helpers/isolatedCognition');
 
 const TOKEN = 'test-token';
 const STT_BASE = 'http://fake-stt.internal/v1';
@@ -28,6 +29,7 @@ fs.writeFileSync(FOUNDATION_ARTIFACT_PATH, JSON.stringify({
 
 function baseEnv(overrides = {}) {
   return {
+    ...ISOLATED_COGNITION,
     GAIA_API_TOKEN: TOKEN,
     HERMES_BASE_URL: 'http://fake-hermes.internal/v1',
     HERMES_MODEL: 'hermes-agent',
