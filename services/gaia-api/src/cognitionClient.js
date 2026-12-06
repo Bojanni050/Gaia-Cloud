@@ -14,19 +14,11 @@
  * unauthenticated, like Hindsight.
  */
 
+const { isTestRun } = require('./testRun');
+
 const DEFAULT_BASE_URL = 'http://100.65.0.15:8890';
 const DEFAULT_BANK_ID = 'gaia';
 const DEFAULT_TIMEOUT_MS = 8000;
-
-/**
- * Is this process a test run? `node --test` sets NODE_TEST_CONTEXT in every
- * test process (so `npm test` is covered on any OS without a `NODE_ENV=test`
- * prefix); `NODE_ENV=test` covers other runners.
- * @param {NodeJS.ProcessEnv} [env]
- */
-function isTestRun(env = process.env) {
-  return env.NODE_ENV === 'test' || Boolean(env.NODE_TEST_CONTEXT);
-}
 
 function readCognitionConfig(env = process.env) {
   return {

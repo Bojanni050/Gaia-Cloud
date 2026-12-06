@@ -37,7 +37,7 @@
 const express = require('express');
 const { parseTokens, createAuthMiddleware } = require('./auth');
 const { createHermesClient } = require('./hermesClient');
-const { createHindsightClient, createCrossBankRecallClient } = require('./hindsightClient');
+const { DEFAULT_HINDSIGHT_URL, createHindsightClient, createCrossBankRecallClient } = require('./hindsightClient');
 const { createHindsightHypothesisAdapter } = require('./reasoning/hindsightHypothesisAdapter');
 const { createHypothesisManager } = require('./reasoning/hypothesisManager');
 const { createHindsightPatternAdapter } = require('./reasoning/hindsightPatternAdapter');
@@ -114,7 +114,7 @@ function createApp(env = process.env) {
     authToken: env.HERMES_AUTH_TOKEN,
   });
 
-  const hindsightUrl = env.HINDSIGHT_URL || 'http://100.65.0.15:8888';
+  const hindsightUrl = env.HINDSIGHT_URL || DEFAULT_HINDSIGHT_URL;
   const hindsightBudget = env.HINDSIGHT_RECALL_BUDGET || 'mid';
   // Cap on every Hindsight call this service makes (recall, mental models,
   // knowledge pages). A per-bank safety cap, NOT a latency target — a call

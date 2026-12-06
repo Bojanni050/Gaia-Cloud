@@ -11,6 +11,11 @@
  * currently has no auth of its own (Tailscale membership is the only
  * access control, same posture as the other Tailscale-bound services).
  */
+const { isTestRun } = require('./testRun');
+
+/** The real Hindsight store. server.js falls back to it when HINDSIGHT_URL is unset. */
+const DEFAULT_HINDSIGHT_URL = 'http://100.65.0.15:8888';
+
 /** The operation a Hindsight URL belongs to, for the failure log line. */
 function opForUrl(url) {
   const s = String(url || '');
@@ -40,7 +45,17 @@ function createHindsightClient({ baseUrl, bankId, budget = 'mid', fetchImpl = fe
   // silently swallowed by the best-effort recall path) and then rethrows. The
   // `op`/`bank` say where and which store; never any memory content.
   const rawFetch = fetchImpl;
+  // The default address is the REAL store (the person's memories). A test run
+  // that reaches it, by building an app without HINDSIGHT_URL, must fail
+  // instead of reading or writing there. A test names its own URL or stubs it.
+  const refuseDefaultHost = root === DEFAULT_HINDSIGHT_URL && isTestRun();
   function request(url, options = {}) {
+    if (refuseDefaultHost) {
+      return Promise.reject(new Error(
+        'hindsight call blocked in a test run: the default Hindsight address is the real store. '
+        + 'Set HINDSIGHT_URL (or pass baseUrl) to a test address, or stub the client.',
+      ));
+    }
     const startedAt = Date.now();
     return rawFetch(url, options).catch((error) => {
       try {
@@ -595,4 +610,4 @@ function createCrossBankRecallClient(primary, ...others) {
   };
 }
 
-module.exports = { createHindsightClient, createCrossBankRecallClient, mergeBankSlices, CROSS_BANK_QUOTA, quotaForBankCount, resolveLineBudget };
+module.exports = { DEFAULT_HINDSIGHT_URL, createHindsightClient, createCrossBankRecallClient, mergeBankSlices, CROSS_BANK_QUOTA, quotaForBankCount, resolveLineBudget };

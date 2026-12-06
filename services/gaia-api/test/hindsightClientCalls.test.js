@@ -49,3 +49,14 @@ test('a call without a body sends none', async () => {
   assert.equal(options.method, 'GET');
   assert.equal('body' in options, false);
 });
+
+// --- the real default address is off limits in a test run -------------------
+
+test('a test run never reaches the default (real) Hindsight address, even with a stubbed fetch', async () => {
+  const { DEFAULT_HINDSIGHT_URL, createHindsightClient } = require('../src/hindsightClient');
+  let reached = false;
+  const fetchImpl = async () => { reached = true; return { ok: true, status: 200, json: async () => ({}) }; };
+  const client = createHindsightClient({ baseUrl: DEFAULT_HINDSIGHT_URL, bankId: 'bojan', fetchImpl });
+  await assert.rejects(() => client.recall('koffie'), /blocked in a test run/);
+  assert.equal(reached, false, 'no request left the client');
+});

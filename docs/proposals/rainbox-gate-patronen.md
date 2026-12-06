@@ -65,12 +65,18 @@ en de tests die `createApp()` gebruiken zetten de scans uit
 
 Hindsight en Foundation zijn daarna met een val doorgelicht (alle niet-loopback
 `fetch`- en socketpogingen blokkeren en loggen; vooraf gecontroleerd dat de val
-`fetch` en ruwe `http` vangt): 1664 tests, 0 pogingen naar buiten. Maar
-`server.js` heeft voor Hindsight hetzelfde latente risico als Cognition had:
-`env.HINDSIGHT_URL || 'http://100.65.0.15:8888'`. Het is nu alleen veilig omdat
-de tests `fetch` stubben of niets aanroepen; een nieuwe test die dat vergeet,
-bereikt de echte Hindsight-bank. Foundation heeft geen standaardadres (de client
-geeft een fout zonder `FOUNDATION_URL`).
+`fetch` en ruwe `http` vangt): 1664 tests, 0 pogingen naar buiten. Wel had
+`server.js` voor Hindsight hetzelfde latente risico als Cognition:
+`env.HINDSIGHT_URL || 'http://100.65.0.15:8888'`. Foundation heeft geen
+standaardadres (de client geeft een fout zonder `FOUNDATION_URL`).
+**Opgelost:** `hindsightClient.js` weigert het standaardadres in een testrun
+(gedeelde `src/testRun.js`), en `npm test` laadt een permanente netwerkval
+(`test/helpers/networkTrap.js`): elke `fetch` of socket buiten loopback wordt
+geweigerd en gelogd, en het testproces eindigt dan niet-nul, ook als de code een
+fout inslikt. Uitzondering voor een bewuste integratierun:
+`GAIA_TEST_ALLOW_HOSTS`. Een test die zelf `fetch` stubt, raakt het netwerk
+niet en blijft werken; wie een test los draait zonder `npm test` mist de val maar
+houdt de bewaking per client.
 
 ## 3. Voorstel
 
