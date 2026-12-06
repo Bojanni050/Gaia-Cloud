@@ -18,6 +18,16 @@ const DEFAULT_BASE_URL = 'http://100.65.0.15:8890';
 const DEFAULT_BANK_ID = 'gaia';
 const DEFAULT_TIMEOUT_MS = 8000;
 
+/**
+ * Is this process a test run? `node --test` sets NODE_TEST_CONTEXT in every
+ * test process (so `npm test` is covered on any OS without a `NODE_ENV=test`
+ * prefix); `NODE_ENV=test` covers other runners.
+ * @param {NodeJS.ProcessEnv} [env]
+ */
+function isTestRun(env = process.env) {
+  return env.NODE_ENV === 'test' || Boolean(env.NODE_TEST_CONTEXT);
+}
+
 function readCognitionConfig(env = process.env) {
   return {
     baseUrl: String(env.COGNITION_URL || DEFAULT_BASE_URL).trim(),
@@ -35,8 +45,19 @@ function createCognitionClient({
   const root = String(baseUrl).replace(/\/+$/, '');
   const bank = String(bankId);
   const base = `${root}/v1/banks/${encodeURIComponent(bank)}`;
+  // The default address is the REAL Cognition store. A test run that reaches it
+  // (createApp() without COGNITION_URL starts the background scans, which poll
+  // it and may expire or promote real hypotheses) must fail instead of
+  // connecting. A test names its own URL, or stubs the client.
+  const refuseDefaultHost = root === DEFAULT_BASE_URL && isTestRun();
 
   async function request(method, path, body) {
+    if (refuseDefaultHost) {
+      throw new Error(
+        `cognition ${method} ${path} blocked in a test run: the default Cognition address is the real store. `
+        + 'Set COGNITION_URL (or pass baseUrl) to a test address, or stub the client.',
+      );
+    }
     let response;
     try {
       response = await fetchImpl(`${base}${path}`, {
@@ -204,4 +225,4 @@ function createFromEnv(env = process.env) {
   return createCognitionClient(config);
 }
 
-module.exports = { readCognitionConfig, createCognitionClient, createFromEnv };
+module.exports = { readCognitionConfig, createCognitionClient, createFromEnv, isTestRun };

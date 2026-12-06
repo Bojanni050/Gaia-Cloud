@@ -128,3 +128,27 @@ test('mergeObservationGround coerces a non-array to an empty list', async () => 
 
   assert.deepEqual(calls[0].body, { recall_ground: [] });
 });
+
+// --- the real default address is off limits in a test run -------------------
+
+test('a test run never reaches the default (real) Cognition address, even with a stubbed fetch', async () => {
+  let reached = false;
+  const fetchImpl = async () => { reached = true; return { ok: true, status: 200, json: async () => [] }; };
+  const client = createCognitionClient({ fetchImpl }); // no baseUrl → DEFAULT_BASE_URL
+  await assert.rejects(() => client.listHypotheses({ status: 'testing' }), /blocked in a test run/);
+  assert.equal(reached, false, 'no request left the client');
+});
+
+test('a test that names its own address still works', async () => {
+  const fetchImpl = async () => ({ ok: true, status: 200, json: async () => [] });
+  const client = createCognitionClient({ baseUrl: 'http://cognition.test:8890', fetchImpl });
+  assert.deepEqual(await client.listHypotheses({}), []);
+});
+
+test('isTestRun recognises the node test runner and NODE_ENV', () => {
+  const { isTestRun } = require('../src/cognitionClient');
+  assert.equal(isTestRun({ NODE_TEST_CONTEXT: 'child-v8' }), true);
+  assert.equal(isTestRun({ NODE_ENV: 'test' }), true);
+  assert.equal(isTestRun({ NODE_ENV: 'production' }), false);
+  assert.equal(isTestRun({}), false);
+});
