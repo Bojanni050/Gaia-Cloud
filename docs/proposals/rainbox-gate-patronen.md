@@ -49,8 +49,14 @@ de vraag is of ze bij twee even goede treffers ook terugvraagt.
 **d. Testdatabase die productie nooit raakt (`CLAUDE.md`).**
 `conftest.py` dwingt elke pytest-run naar `rainbox_claude`, ook als er een
 productie-URL is gezet; aanleiding was een eerdere test die echte
-backup-instellingen wiste. Check of de Cognition- en gaia-api-tests hetzelfde
-afdwingen of alleen afspreken.
+backup-instellingen wiste. Nagegaan voor Gaia: de Cognition-tests importeerden de
+echte pool (`DATABASE_URL`) en vervingen `pool.query` per test door een fake. Eén
+vergeten override zou testquery's tegen die database hebben laten lopen.
+**Opgelost:** in een testrun negeert `services/cognition/src/db/pool.js`
+`DATABASE_URL` en weigert elke query; alleen `COGNITION_TEST_DATABASE_URL` kan een
+aparte database opgeven (`test/poolGuard.test.js`). gaia-api importeert geen `pg`;
+het risico daar zit in HTTP-clients naar Hindsight, Foundation en Cognition en is
+nog niet nagelopen.
 
 ## 3. Voorstel
 
@@ -62,7 +68,7 @@ afdwingen of alleen afspreken.
    prompt-/drempelwijziging die via de gate gaat.
 3. **Terugvragen bij gelijke treffers** in retractie: eerst nagaan wat
    `memoryRetraction.js` nu doet bij twee even goede matches.
-4. **Test-DB-afdwinging** controleren (alleen lezen, geen code).
+4. **Test-DB-afdwinging:** Cognition gedaan (zie 2d); gaia-api nog open.
 
 **Niet in dit voorstel:** child-process-supervisor, `LISTEN/NOTIFY` in plaats van
 `setInterval` (de scans in `beliefFormationScan.js` en `kairos/runtime.js` zijn
