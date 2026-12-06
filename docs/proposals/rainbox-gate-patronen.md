@@ -61,9 +61,16 @@ gaia-api importeert geen `pg`; het risico zat in HTTP. `createApp()` zonder
 standaardadres van Cognition bevroegen en hypotheses konden laten verlopen of
 promoveren. **Opgelost:** `cognitionClient.js` weigert dat adres in een testrun,
 en de tests die `createApp()` gebruiken zetten de scans uit
-(`test/helpers/isolatedCognition.js`). Niet nagelopen: Hindsight en Foundation
-hebben in gaia-api geen hard-gecodeerd standaardadres in de gelezen code, maar ik
-heb ze niet met dezelfde val doorgelicht.
+(`test/helpers/isolatedCognition.js`).
+
+Hindsight en Foundation zijn daarna met een val doorgelicht (alle niet-loopback
+`fetch`- en socketpogingen blokkeren en loggen; vooraf gecontroleerd dat de val
+`fetch` en ruwe `http` vangt): 1664 tests, 0 pogingen naar buiten. Maar
+`server.js` heeft voor Hindsight hetzelfde latente risico als Cognition had:
+`env.HINDSIGHT_URL || 'http://100.65.0.15:8888'`. Het is nu alleen veilig omdat
+de tests `fetch` stubben of niets aanroepen; een nieuwe test die dat vergeet,
+bereikt de echte Hindsight-bank. Foundation heeft geen standaardadres (de client
+geeft een fout zonder `FOUNDATION_URL`).
 
 ## 3. Voorstel
 
