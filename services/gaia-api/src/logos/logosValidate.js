@@ -13,6 +13,7 @@
 
 const { isValidEpistemicStatus, isValidVerdict, isValidHypothesisStatus, isValidHypothesisScope, CONTRADICTION_SIGNIFICANCE, RELATIONSHIP_NODE_KINDS, RELATIONSHIP_TYPES } = require('./logosSchema');
 const { SHAPES: QUESTION_SHAPES, recognizeQuestionShape, cleanOptions } = require('./questionShape');
+const { questionVerdict, MAX_OPEN_QUESTIONS_PER_TURN } = require('./answerable');
 
 class MalformedLogosOutputError extends Error {
   constructor(reason) {
@@ -55,10 +56,15 @@ function isReadableStatement(raw) {
 // string (records and callers written before the shape existed) as well as the
 // v1.2 object, and returns null for an unreadable question — the same guard that
 // keeps any other model glitch off the card.
-function normalizeOpenQuestion(item) {
+//
+// Whether a question may be KEPT at all is a separate decision, and it lives in
+// selectOpenQuestions below: shape is a property of the sentence, keeping is a
+// policy of the turn.
+function inspectOpenQuestion(item) {
   const raw = item && typeof item === 'object' && !Array.isArray(item) ? item : { question: item };
   const question = asString(raw.question).trim();
-  if (!question || !isReadableStatement(question)) return null;
+  if (!question) return { value: null, reason: 'empty question' };
+  if (!isReadableStatement(question)) return { value: null, reason: 'unreadable statement' };
   const suggested = recognizeQuestionShape(question);
   let shape = QUESTION_SHAPES.includes(raw.shape) ? raw.shape : null;
   let options = [];
@@ -75,7 +81,47 @@ function normalizeOpenQuestion(item) {
     options = suggested.options;
   }
   if (shape !== 'choice') options = [];
-  return { question, shape, options };
+  return { value: { question, shape, options }, reason: null };
+}
+
+function normalizeOpenQuestion(item) {
+  return inspectOpenQuestion(item).value;
+}
+
+/**
+ * The turn's open questions — the one place the keep-policy is applied: the
+ * question must survive the keep-test in answerable.js (it has to outlive the
+ * conversation and the person must be able to answer it) and the per-turn cap.
+ * Both refusals are returned, not dropped in silence: logosLog writes them, so
+ * a flow that is quietly shrinking stays visible.
+ */
+function selectOpenQuestions(items, { maxOpenQuestions = MAX_OPEN_QUESTIONS_PER_TURN } = {}) {
+  const kept = [];
+  const dropped = [];
+  const limit = Number.isFinite(maxOpenQuestions) ? Math.max(0, maxOpenQuestions) : MAX_OPEN_QUESTIONS_PER_TURN;
+  for (const item of items) {
+    const { value, reason } = inspectOpenQuestion(item);
+    if (value) {
+      const verdict = questionVerdict(value.question);
+      if (!verdict.keep) {
+        dropped.push({ question: value.question, reason: `${verdict.rule}: ${verdict.why}` });
+        continue;
+      }
+    }
+    if (!value) {
+      dropped.push({ question: asString(item && item.question, asString(item)), reason });
+      continue;
+    }
+    if (kept.length >= limit) {
+      dropped.push({
+        question: value.question,
+        reason: `over the per-turn cap of ${limit}`,
+      });
+      continue;
+    }
+    kept.push(value);
+  }
+  return { kept, dropped };
 }
 
 function asArray(value) {
@@ -438,7 +484,7 @@ function resolveProvenance(body, knownEvidence, knownExisting, knownPatterns) {
  * @returns {object} a validated ReasoningResult body (no schemaVersion/reasoningDepth/meta)
  * @throws {MalformedReasoningOutputError}
  */
-function parseAndValidateReasoningOutput(rawText, knownEvidence, knownExisting, knownPatterns) {
+function parseAndValidateReasoningOutput(rawText, knownEvidence, knownExisting, knownPatterns, options = {}) {
   let parsed;
   try {
     parsed = JSON.parse(rawText);
@@ -452,6 +498,8 @@ function parseAndValidateReasoningOutput(rawText, knownEvidence, knownExisting, 
     throw new MalformedReasoningOutputError('missing or empty interpretation');
   }
 
+  const openQuestions = selectOpenQuestions(asArray(parsed.openQuestions), options);
+
   const body = {
     interpretation: parsed.interpretation,
     evidence: asArray(parsed.evidence).map(coerceEvidenceItem),
@@ -461,7 +509,10 @@ function parseAndValidateReasoningOutput(rawText, knownEvidence, knownExisting, 
     uncertainties: asArray(parsed.uncertainties).map((u) => asString(u)).filter(Boolean),
     informationGaps: asArray(parsed.informationGaps).map((g) => asString(g)).filter(Boolean),
     observations: asArray(parsed.observations).map(coerceObservation),
-    openQuestions: asArray(parsed.openQuestions).map(normalizeOpenQuestion).filter(Boolean),
+    openQuestions: openQuestions.kept,
+    // Never silent: what the keep-test and the cap refused, with the reason, so
+    // logosLog can show a flow that is shrinking as well as one that is not.
+    droppedOpenQuestions: openQuestions.dropped,
     relationships: asArray(parsed.relationships).map(coerceRelationship),
     reflection: coerceReflection(parsed.reflection),
     conclusions: asArray(parsed.conclusions).map(coerceConclusion),
@@ -471,4 +522,13 @@ function parseAndValidateReasoningOutput(rawText, knownEvidence, knownExisting, 
   return resolveProvenance(body, knownEvidence, knownExisting, knownPatterns);
 }
 
-module.exports = { parseAndValidateReasoningOutput, parseAndValidateLogosOutput: parseAndValidateReasoningOutput, MalformedReasoningOutputError, MalformedLogosOutputError, clampConfidence, normalizeOpenQuestion };
+module.exports = {
+  parseAndValidateReasoningOutput,
+  parseAndValidateLogosOutput: parseAndValidateReasoningOutput,
+  MalformedReasoningOutputError,
+  MalformedLogosOutputError,
+  clampConfidence,
+  normalizeOpenQuestion,
+  inspectOpenQuestion,
+  selectOpenQuestions,
+};

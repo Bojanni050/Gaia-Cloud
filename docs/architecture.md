@@ -308,6 +308,12 @@ proposed ──▶ testing ──▶ corroborated ──▶ confirmed (HUMAN ONL
   arriving later revives it (`expired → testing`, `reasoning/expiryScan.js`).
 - **Supersession** rejects the older contradicting statement with
   `verwerp_bron: 'consolidatie'` and a `superseded_by_id` pointer to the winner.
+- **An open question is not a hypothesis.** It is kept only when the person can
+  still answer it — a choice, a preference, a plan, consent, a priority, or what
+  something *is* — and never when it only describes the exchange it came from
+  ("did X happen after this reply?", "was that a test?", "what did Y say?"). A
+  turn adds at most two; every refusal is logged with its reason
+  (`logos/answerable.js`, `selectOpenQuestions` in `logosValidate.js`).
 - **Human verbs**, all reachable from the review surface: `test`, `reject`,
   `reopen` (the only exit from the `rejected` quarantine), `correct` (rewording a
   settled statement), `answer` (an open question) and `confirm`. `reject` and

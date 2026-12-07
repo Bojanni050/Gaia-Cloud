@@ -35,6 +35,12 @@ function analysisFields(result) {
     // question will get on the review card, which is the only way to see the
     // recognizer's verdict without opening the desktop.
     .map((q) => truncate(q.shape ? `${q.question} [${q.shape}]` : q.question));
+  const droppedOpenQuestions = (Array.isArray(result.droppedOpenQuestions) ? result.droppedOpenQuestions : [])
+    .filter((q) => q && typeof q.question === 'string' && q.question)
+    .slice(0, MAX_ANALYSIS_ITEMS)
+    // The reason is the point: the admin log should show WHY a question that
+    // Logos did produce never became a card.
+    .map((q) => truncate(`${q.question} — ${q.reason || 'refused'}`));
   const reflection = result.reflection && typeof result.reflection === 'object'
     ? {
         goalAchieved: typeof result.reflection.goalAchieved === 'boolean' ? result.reflection.goalAchieved : null,
@@ -53,7 +59,7 @@ function analysisFields(result) {
     .filter((r) => r && r.fromKind && r.toKind && r.type)
     .slice(0, MAX_ANALYSIS_ITEMS)
     .map((r) => truncate(`${r.fromKind}:${r.fromId || r.fromStatement} ${r.type} ${r.toKind}:${r.toId || r.toStatement}`));
-  return { observations, openQuestions, relationships, reflection };
+  return { observations, openQuestions, droppedOpenQuestions, relationships, reflection };
 }
 
 function truncate(text) {
@@ -83,6 +89,7 @@ function logLogosResult(entry, sink = (line) => console.log(line)) {
     // Counts only, never content — same posture as the fields above.
     observationCount: Array.isArray(entry.result.observations) ? entry.result.observations.length : 0,
     openQuestionCount: Array.isArray(entry.result.openQuestions) ? entry.result.openQuestions.length : 0,
+    droppedOpenQuestionCount: Array.isArray(entry.result.droppedOpenQuestions) ? entry.result.droppedOpenQuestions.length : 0,
     relationshipCount: Array.isArray(entry.result.relationships) ? entry.result.relationships.length : 0,
     reflectionPresent: Boolean(entry.result.reflection),
     // v1.1: the analysis products themselves — counts stayed for the

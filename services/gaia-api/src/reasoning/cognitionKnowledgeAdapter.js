@@ -19,7 +19,7 @@
  * (Cognition owns it); observations have no lifecycle.
  */
 
-const { normalizeOpenQuestion } = require('../logos/logosValidate');
+const { selectOpenQuestions } = require('../logos/logosValidate');
 const { indexEvidence, snapshotsFor } = require('./evidenceSnapshots');
 
 function renderRelationship(relationship) {
@@ -131,12 +131,16 @@ function createCognitionKnowledgeAdapter({ cognition, sync, foundation } = {}) {
    * An open question, with the shape the person answers it with. Accepts the
    * validated { question, shape, options } as well as the v1.0 bare string, and
    * falls back to reading the shape off the text when a caller passes a string
-   * directly. An unreadable question is refused here too — the same guard as the
-   * validator's, so no route to the card can bypass it.
+   * directly. A question that may not be kept is refused here too — the same
+   * guard as the validator's, so no route to the card can bypass it — and the
+   * refusal names the reason instead of only failing.
    */
   async function retainOpenQuestion(question) {
-    const normalized = normalizeOpenQuestion(question);
-    if (!normalized) throw new Error('open question is required');
+    const { kept, dropped } = selectOpenQuestions([question], { maxOpenQuestions: 1 });
+    if (kept.length === 0) {
+      throw new Error(`open question refused: ${(dropped[0] && dropped[0].reason) || 'not kept'}`);
+    }
+    const normalized = kept[0];
     return proposeKind('open_question', normalized.question, {
       questionShape: normalized.shape,
       questionOptions: normalized.options,
