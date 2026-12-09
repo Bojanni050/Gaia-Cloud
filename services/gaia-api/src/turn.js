@@ -348,9 +348,14 @@ function generationCapabilities({ primary }, { nativeGenerator, hermes, generato
   // claim it.
   if (desktop && typeof desktop.execute === 'function') {
     // The skills come from the broker's per-turn list, not the registry: this client may carry only
-    // some of them, and Gaia must not offer what the machine cannot do.
+    // some of them, and Gaia must not offer what the machine cannot do. MCP tools are the same idea
+    // one level down: they belong to this machine's servers, so they are carried, not registry-wide.
     const carried = Array.isArray(desktop.skills) ? desktop.skills : undefined;
-    capabilities.push(carried ? { id: 'desktop', skills: carried } : { id: 'desktop' });
+    const mcpTools = Array.isArray(desktop.mcp) ? desktop.mcp : [];
+    const entry = { id: 'desktop' };
+    if (carried) entry.skills = carried;
+    if (mcpTools.length > 0) entry.mcpTools = mcpTools;
+    capabilities.push(carried || mcpTools.length > 0 ? entry : { id: 'desktop' });
   }
   // The shallow live lookup — real only when the primary generator actually
   // carries the `web_search` tool, i.e. when a search provider is configured.
@@ -1496,6 +1501,7 @@ async function performStreamingTurn({
   desktopPlaces,
   desktopIndex,
   desktopSkills,
+  desktopTools,
   ...turn
 }) {
   const problem = validateMessages(messages);
@@ -1516,6 +1522,7 @@ async function performStreamingTurn({
       places: desktopPlaces,
       index: desktopIndex,
       skills: desktopSkills,
+      tools: desktopTools,
       ...(signal ? { signal } : {}),
     })
     : undefined;

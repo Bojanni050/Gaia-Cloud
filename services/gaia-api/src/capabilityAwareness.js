@@ -43,6 +43,19 @@ function renderCapabilityAwareness(availableCapabilities) {
     if (skills.length > 0) {
       lines.push(`  skills: ${skills.join(', ')}`);
     }
+    // MCP tools come from the person's own machine, so the registry cannot
+    // know them; the broker reports them per turn. Cap the list — a server with
+    // forty tools should not turn this block into a catalogue.
+    if (Array.isArray(capability.mcpTools) && capability.mcpTools.length > 0) {
+      const names = capability.mcpTools
+        .filter((t) => t && typeof t.server === 'string' && typeof t.tool === 'string')
+        .map((t) => `${t.server}: ${t.tool}`);
+      if (names.length > 0) {
+        const shown = names.slice(0, 12);
+        const more = names.length - shown.length;
+        lines.push(`  mcp tools: ${shown.join(', ')}${more > 0 ? `, and ${more} more` : ''}`);
+      }
+    }
   }
   if (lines.length === 0) return null;
 

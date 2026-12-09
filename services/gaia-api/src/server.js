@@ -949,6 +949,9 @@ function createApp(env = process.env) {
         // Commander, so a machine without it can still offer that). Absent means an older client
         // that only sends `desktop: true` and gets every skill; an empty list means none.
         desktopSkills: req.body && req.body.desktopSkills,
+        // The MCP tools this client's own servers offer (name, schema, and whether the person
+        // turned confirmation off for that server). Additive: an older client sends nothing.
+        desktopTools: req.body && req.body.desktopTools,
         res,
         conversationId,
         generator: getEffectiveNativeGenerator(),

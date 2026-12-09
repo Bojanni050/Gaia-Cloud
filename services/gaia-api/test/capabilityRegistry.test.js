@@ -343,5 +343,8 @@ test('boundary: awareness renders only from the registry', () => {
     .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*/g, '');
   const required = [...source.matchAll(/require\((['"])([^'"]+)\1\)/g)].map((m) => m[2]);
   assert.deepEqual(required, ['./capabilityRegistry']);
-  assert.ok(!/hindsight|web|brave|mcp|decisionEngine/i.test(source));
+  // Carried fields (`skills`, `mcpTools`) are turned data, like the registry's own
+  // skill list: the file renders them, it does not know them. Only capability
+  // NAMES that would be knowledge of its own stay banned.
+  assert.ok(!/hindsight|web|brave|decisionEngine/i.test(source));
 });
