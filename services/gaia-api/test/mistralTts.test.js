@@ -905,7 +905,7 @@ test('applyPcmGain clamps at the int16 bounds instead of wrapping around', () =>
   assert.equal(applyPcmGain(source, 1), source, 'a gain of 1 passes the buffer through');
 });
 
-// --- GAIA_TTS_SEGMENT: segmentation is a switch, and off by default ------------
+// --- GAIA_TTS_SEGMENT: segmentation is a switch, and on by default -------------
 
 /** Counts provider requests; every one answers one streamed sample. */
 function countingStreamProvider() {
@@ -949,7 +949,7 @@ test('with segmentation off, empty text is still refused rather than sent', asyn
   assert.equal(asked.length, 0, 'nothing to say, nothing asked');
 });
 
-test('GAIA_TTS_SEGMENT is read through flags.js and is off unless it is switched on', async () => {
+test('GAIA_TTS_SEGMENT is read through flags.js and is on unless it is switched off', async () => {
   const requestsWith = async (env) => {
     const { fetchImpl, asked } = countingStreamProvider();
     const tts = createMistralTts({
@@ -962,7 +962,7 @@ test('GAIA_TTS_SEGMENT is read through flags.js and is off unless it is switched
     return asked.length;
   };
 
-  assert.equal(await requestsWith({}), 1, 'unset: off by default');
+  assert.equal(await requestsWith({}), 2, 'unset: on by default');
   assert.equal(await requestsWith({ GAIA_TTS_SEGMENT: 'off' }), 1, 'off');
   assert.equal(await requestsWith({ GAIA_TTS_SEGMENT: 'on' }), 2, 'on: one request per paragraph again');
 });

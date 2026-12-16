@@ -532,3 +532,10 @@
 - Conclusions: herkomst bij het lezen afleiden in plaats van backfillen: niets wordt opgeslagen en een match op tijd blijft herkenbaar als waarschijnlijk (basis.exact = false).
 - Actions: services/gaia-api/src/reviewBasis.js (nieuw), src/cognitionRoutes.js (basis in de lijst, verlopen open vragen eruit tenzij ?status is gevraagd), src/server.js (bedrading), test/reviewBasis.test.js (6 tests). Validated: 1912/1912 tests, verify-architecture ok.
 - Deployment: push naar main; additief veld, oudere clients negeren het.
+
+## 2026-12-16 (TTS-segmentatie weer standaard aan)
+
+- Findings: Gaia's stem werd in lange antwoorden weer zachter. Gemeten via de live `/speech/stream` (voxtral-mini-tts-3-0) met segmentatie uit: tot -17 dB binnen 98 s, wisselvallig (andere runs vrij vlak). Met `GAIA_TTS_SEGMENT=on` (op 16-12 in de `.env` op contabo gezet en nagemeten) bleven antwoorden van 90-110 s vlak.
+- Conclusions: de vlakke meting van 19-11 was een toevalstreffer, dus ook de code-default en `.env.example` moeten naar on; anders brengt een nieuwe server of een verse `.env` de fade terug.
+- Actions: `services/gaia-api/src/speech/mistralTts.js` (default true, commentaar), `services/gaia-api/test/mistralTts.test.js` (ongezet = aan), `services/gaia-api/.env.example` (on + toelichting), `docs/architecture.md` (Switches-tabel). Validated: 1912/1912 tests, verify-architecture ok.
+- Deployment: push naar main; op contabo verandert het gedrag niet, daar stond de vlag al aan.

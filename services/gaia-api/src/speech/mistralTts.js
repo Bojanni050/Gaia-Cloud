@@ -49,12 +49,13 @@
  * came back after a minute of silence, and the level of that one long clip
  * drifted; chunk by chunk it starts in under a second.
  *
- * UPDATE 2026-11-19: everything below describes what the split does while
- * `GAIA_TTS_SEGMENT` is on. It is off by default now — a single unsegmented
- * request of 65 s measured −0.3 dB (voxtral-mini-tts-2603) and −1.0 dB
- * (voxtral-mini-tts-3-0) from the first to the last 4 s window, so the
- * provider no longer fades. With it off, `stream()` is one request and
- * `synthesize()` is one clip in the configured format, always.
+ * Everything below describes what the split does while `GAIA_TTS_SEGMENT` is
+ * on, which is the default. It was off from 2026-11-19, when a single
+ * unsegmented request of 65 s happened to measure flat, until 2026-12-16, when
+ * the fade measured again (up to −17 dB within a 98 s reply). It does not show
+ * on every request, so a flat run or two is no evidence that it is gone. With
+ * the flag off, `stream()` is one request and `synthesize()` is one clip in
+ * the configured format, always.
  *
  * Streaming alone did not cure the drift: the same 36 s reply measured
  * −6.8 dB from start to end as a stream, against −16.6 dB as one clip.
@@ -206,16 +207,14 @@ function createMistralTts(options = {}) {
   const levelMatch = options.levelMatch !== undefined
     ? Boolean(options.levelMatch)
     : flag(options.env || process.env, 'GAIA_TTS_LEVEL_MATCH', { default: true });
-  // Segmentation itself (see `splitForSynthesis`): a switch too, and off by
-  // default. It exists because one long Mistral request used to lose level as
-  // it went (−16.6 dB over 36 s, measured 2026-11-16); on 2026-11-19 the same
-  // kind of request measured −0.3 dB (2603) and −1.0 dB (3-0) over 65 s, so
-  // the split no longer earns its seams. It stays rather than goes: if the
-  // provider's drift ever comes back, `GAIA_TTS_SEGMENT=on` is the whole fix.
+  // Segmentation itself (see `splitForSynthesis`): a switch too, and on by
+  // default, because one long Mistral request loses level as it goes
+  // (−16.6 dB over 36 s on 2026-11-16, −17 dB over 98 s on 2026-12-16). The
+  // fade is intermittent. `GAIA_TTS_SEGMENT=off` gives one request per reply.
   // Level matching only has something to do while this is on.
   const segment = options.segment !== undefined
     ? Boolean(options.segment)
-    : flag(options.env || process.env, 'GAIA_TTS_SEGMENT', { default: false });
+    : flag(options.env || process.env, 'GAIA_TTS_SEGMENT', { default: true });
 
   if (!baseUrl) {
     throw new Error('GAIA_TTS_BASE_URL is required for speech synthesis');
