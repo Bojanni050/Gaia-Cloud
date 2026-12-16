@@ -513,3 +513,9 @@
 - Findings: de vorige entry stond nog op niet gedeployd.
 - Conclusions: eerst Cognition, daarna CommandCenter, vanwege de nieuwe endpoints.
 - Actions: eb2a009 gedeployd via deploy.yml (groen); /episodes/stats en ?q= live gecontroleerd op contabo; validated.
+
+## 2026-12-16 (Oude open vragen in één keer laten verlopen)
+
+- Findings: 388 onbeantwoorde proposed open vragen zonder conversation-herkomst; de reach-picker kan die nooit stellen, ze zouden pas binnen 30 dagen vanzelf verlopen.
+- Conclusions: op verzoek van Bo meteen laten verlopen via het bestaande lifecycle-verb, geen SQL-update en geen wijziging van de termijn. Beantwoorde vragen uitgesloten.
+- Actions: geen code; 388x POST /v1/banks/gaia/hypotheses/:id/expire op contabo, 0 mislukt. Na afloop 719 expired, 11 proposed (alle beantwoord), 3 rejected, 1 testing. De Hindsight-spiegel is niet bijgewerkt; validated.
