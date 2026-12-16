@@ -122,6 +122,51 @@ test('list() adds a start_time filter when since is supplied', async () => {
   assert.equal(fake.calls[0].params[1], '2026-10-01T00:00:00.000Z');
 });
 
+test('list() pushes q and primaryApp into both the count and the page query', async () => {
+  const fake = makeFakePool();
+  fake.setImpl(async (sql) => (/count\(\*\)/.test(sql) ? { rows: [{ total: 0 }] } : { rows: [] }));
+  pool.query = fake.pool.query;
+
+  await kairos.list('gaia', { q: '100%', primaryApp: 'Outlook' });
+  assert.equal(fake.calls.length, 2);
+  for (const call of fake.calls) {
+    assert.match(call.sql, /primary_app = \$2/);
+    assert.match(call.sql, /strpos\(lower\(/);
+    assert.deepEqual(call.params, ['gaia', 'Outlook', '100%']);
+  }
+});
+
+test('stats() folds the per-app rows into one summary', async () => {
+  const fake = makeFakePool();
+  fake.setImpl(async () => ({
+    rows: [
+      { app: 'Outlook', total: 3, with_sources: 2, earliest: new Date('2026-10-02'), latest: new Date('2026-10-05') },
+      { app: 'Chrome', total: 2, with_sources: 2, earliest: new Date('2026-10-01'), latest: new Date('2026-10-04') },
+    ],
+  }));
+  pool.query = fake.pool.query;
+
+  assert.deepEqual(await kairos.stats('gaia'), {
+    total: 5,
+    by_primary_app: { Outlook: 3, Chrome: 2 },
+    apps: ['Chrome', 'Outlook'],
+    with_sources: 4,
+    without_sources: 1,
+    earliest: new Date('2026-10-01'),
+    latest: new Date('2026-10-05'),
+  });
+});
+
+test('stats() on an empty bank returns zeroes', async () => {
+  const fake = makeFakePool();
+  fake.setImpl(async () => ({ rows: [] }));
+  pool.query = fake.pool.query;
+
+  const s = await kairos.stats('gaia');
+  assert.equal(s.total, 0);
+  assert.equal(s.earliest, null);
+});
+
 test('getState() returns null when the bank has no watermark row', async () => {
   const fake = makeFakePool();
   fake.setImpl(async () => ({ rows: [] }));

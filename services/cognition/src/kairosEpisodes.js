@@ -72,7 +72,9 @@ async function create(bankId, {
  * half-open window is what makes "yesterday" exact).
  * @returns {{ data: object[], pagination: { page, limit, total_records, has_more } }}
  */
-async function list(bankId, { page = 1, limit = DEFAULT_LIMIT, since, until } = {}) {
+async function list(bankId, {
+  page = 1, limit = DEFAULT_LIMIT, since, until, q, primaryApp,
+} = {}) {
   const pageNum = Math.max(1, Math.floor(Number(page) || 1));
   const limitNum = clampLimit(limit);
   const offset = (pageNum - 1) * limitNum;
@@ -87,6 +89,18 @@ async function list(bankId, { page = 1, limit = DEFAULT_LIMIT, since, until } = 
     values.push(until);
     where.push(`start_time < $${values.length}`);
   }
+  if (primaryApp) {
+    values.push(String(primaryApp));
+    where.push(`primary_app = $${values.length}`);
+  }
+  // Case-insensitive literal substring: strpos rather than LIKE, so % and _
+  // in a search term stay literal.
+  if (q) {
+    values.push(String(q));
+    where.push(`strpos(lower(concat_ws(' ', summary, primary_app,
+      array_to_string(involved_apps, ' '), array_to_string(sources, ' '))),
+      lower($${values.length})) > 0`);
+  }
   const whereSql = where.join(' AND ');
 
   const { rows: countRows } = await pool.query(
@@ -98,7 +112,7 @@ async function list(bankId, { page = 1, limit = DEFAULT_LIMIT, since, until } = 
   const { rows } = await pool.query(
     `SELECT ${COLUMNS} FROM kairos_episodes
      WHERE ${whereSql}
-     ORDER BY start_time DESC, created_at DESC
+     ORDER BY start_time DESC, created_at DESC, id DESC
      LIMIT ${limitNum} OFFSET ${offset}`,
     values,
   );
@@ -112,6 +126,35 @@ async function list(bankId, { page = 1, limit = DEFAULT_LIMIT, since, until } = 
       has_more: offset + rows.length < total,
     },
   };
+}
+
+/** Aggregates over every episode in a bank, computed in the database. */
+async function stats(bankId) {
+  const { rows } = await pool.query(
+    `SELECT coalesce(nullif(primary_app, ''), 'onbekend') AS app,
+            count(*)::int AS total,
+            count(*) FILTER (WHERE cardinality(sources) > 0)::int AS with_sources,
+            min(start_time) AS earliest,
+            max(start_time) AS latest
+     FROM kairos_episodes
+     WHERE bank_id = $1
+     GROUP BY 1`,
+    [bankId],
+  );
+  const result = {
+    total: 0, by_primary_app: {}, apps: [], with_sources: 0, without_sources: 0,
+    earliest: null, latest: null,
+  };
+  for (const r of rows) {
+    result.total += r.total;
+    result.with_sources += r.with_sources;
+    result.by_primary_app[r.app] = r.total;
+    if (result.earliest === null || r.earliest < result.earliest) result.earliest = r.earliest;
+    if (result.latest === null || r.latest > result.latest) result.latest = r.latest;
+  }
+  result.apps = Object.keys(result.by_primary_app).sort();
+  result.without_sources = result.total - result.with_sources;
+  return result;
 }
 
 async function get(bankId, id) {
@@ -157,6 +200,7 @@ module.exports = {
   MAX_TITLE_CHARS,
   create,
   list,
+  stats,
   get,
   getState,
   setState,

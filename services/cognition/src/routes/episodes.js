@@ -4,7 +4,9 @@
  * client), `GET /` is the read seam the same worker/client surface uses.
  *
  *   POST /v1/banks/:bankId/episodes            -> create/upsert one episode
- *   GET  /v1/banks/:bankId/episodes            -> { data, pagination } (?page=&limit=&since=)
+ *   GET  /v1/banks/:bankId/episodes            -> { data, pagination }
+ *                                                 (?page=&limit=&since=&until=&q=&primary_app=)
+ *   GET  /v1/banks/:bankId/episodes/stats      -> counts per app, source coverage, time window
  *   GET  /v1/banks/:bankId/episodes/:id        -> one episode
  *
  * The worker watermark lives on its own path (the client never touches it):
@@ -26,6 +28,10 @@ router.get('/state', asyncRoute(async (req, res) => {
   const { bankId } = req.params;
   const lastCapturedAt = await kairos.getState(bankId);
   res.json({ last_captured_at: lastCapturedAt });
+}));
+
+router.get('/stats', asyncRoute(async (req, res) => {
+  res.json(await kairos.stats(req.params.bankId));
 }));
 
 router.put('/state', asyncRoute(async (req, res) => {
@@ -56,6 +62,8 @@ router.get('/', asyncRoute(async (req, res) => {
     limit: req.query.limit,
     since: req.query.since,
     until: req.query.until,
+    q: req.query.q,
+    primaryApp: req.query.primary_app,
   });
   res.json(result);
 }));
