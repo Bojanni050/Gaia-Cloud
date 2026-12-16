@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { createCognitionKnowledgeAdapter, dedupeObservations, claimKey } = require('../src/reasoning/cognitionKnowledgeAdapter');
+const { conversationSource, fromQuestionRow, pickOpenQuestion } = require('../src/reasoning/openQuestionReach');
 
 function fakeCognition() {
   const calls = [];
@@ -81,6 +82,36 @@ test('retainObservation survives a store that cannot take the linked copy', asyn
   // The raw moment is already safe; the working set is best-effort.
   assert.equal(foundation.calls.length, 1);
   assert.equal(outcome.submitted, true);
+});
+
+test('retainOpenQuestion keeps the conversation it came from as its provenance', async () => {
+  const cognition = fakeCognition();
+  const adapter = createCognitionKnowledgeAdapter({ cognition, sync: null });
+
+  const record = await adapter.retainOpenQuestion(
+    'Wil je dat de leeslaag alleen-lezen blijft?',
+    turn,
+  );
+
+  const proposed = cognition.calls[0][1];
+  assert.equal(proposed.kind, 'open_question');
+  assert.deepEqual(proposed.sources, ['conversation:conv-7']);
+  assert.deepEqual(proposed.sources, [conversationSource('conv-7')]);
+
+  // The seam the reach picker reads: a question formed this turn can be
+  // raised again in the same conversation. Without the provenance written
+  // above this was null for every stored question.
+  const picked = pickOpenQuestion([fromQuestionRow(record)], {
+    conversationId: 'conv-7',
+    policy: { retryDays: 7, maxRaises: 3 },
+    now: Date.now(),
+  });
+  assert.ok(picked, 'a question from this conversation must be pickable');
+  assert.equal(picked.id, 'c1');
+
+  // Without a turn context there is nothing honest to stamp, so no provenance.
+  await adapter.retainOpenQuestion('Wil je dat de leeslaag alleen-lezen blijft?');
+  assert.deepEqual(cognition.calls[1][1].sources, []);
 });
 
 test('dedupeObservations: one claim written several ways is one row, and a different claim is untouched', () => {

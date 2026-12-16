@@ -101,7 +101,7 @@ test('the expiry pass reports what it lapsed', async () => {
   const registry = createPassRegistry();
   let updated = null;
   const scan = createExpiryScan({
-    cognition: { listHypotheses: async () => [EXPIRABLE_ROW] },
+    cognition: { listHypotheses: async (query) => (query.kind === 'hypothesis' ? [EXPIRABLE_ROW] : []) },
     sink: { update: async (id, patch) => { updated = { id, status: patch.status }; } },
     env: {},
     now: () => Date.parse('2026-11-16T12:00:00Z'),

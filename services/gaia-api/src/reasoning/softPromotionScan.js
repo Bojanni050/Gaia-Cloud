@@ -33,7 +33,8 @@ const DEFAULT_INTERVAL_MS = 15 * 60 * 1000;
  * Cognition row (snake_case; a Postgres `numeric` confidence arrives as a
  * string) → the shape the gates and the sink both understand. Shared by both
  * passes: the soft-promotion gate reads scope/confidence/evidence, the expiry
- * gate reads kind/updatedAt/expiredAt.
+ * gate reads kind/updatedAt/expiredAt — and, for an open question, whether it
+ * was answered or raised recently (answer/answeredAt/raisedAt/raisedCount).
  * @param {object} row
  */
 function fromStoreRecord(row) {
@@ -48,6 +49,11 @@ function fromStoreRecord(row) {
     evidenceAgainst: Array.isArray(row.evidence_against) ? row.evidence_against : [],
     updatedAt: row.updated_at || row.updatedAt || null,
     expiredAt: row.expired_at || row.expiredAt || null,
+    answer: row.answer || null,
+    answeredAt: row.answered_at || row.answeredAt || null,
+    raisedAt: row.raised_at || row.raisedAt || null,
+    raisedCount: row.raised_count != null ? Number(row.raised_count) : (row.raisedCount != null ? Number(row.raisedCount) : 0),
+    sources: Array.isArray(row.sources) ? row.sources : [],
   };
 }
 

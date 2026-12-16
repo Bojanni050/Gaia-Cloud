@@ -20,6 +20,7 @@
  */
 
 const { selectOpenQuestions } = require('../logos/logosValidate');
+const { conversationSource } = require('./openQuestionReach');
 const { indexEvidence, snapshotsFor } = require('./evidenceSnapshots');
 
 function renderRelationship(relationship) {
@@ -134,8 +135,17 @@ function createCognitionKnowledgeAdapter({ cognition, sync, foundation } = {}) {
    * directly. A question that may not be kept is refused here too — the same
    * guard as the validator's, so no route to the card can bypass it — and the
    * refusal names the reason instead of only failing.
+   *
+   * The conversation it came from is kept as `sources: ['conversation:<id>']`
+   * when the turn hands one over: that provenance is the only thing the
+   * open-question reach picker can recognise (fromConversation /
+   * hasProvenance in openQuestionReach.js), so a question written without it
+   * could never be raised again — it would sit in the panel forever.
+   *
+   * @param {*} question
+   * @param {{ conversationId?: string }} [turn]
    */
-  async function retainOpenQuestion(question) {
+  async function retainOpenQuestion(question, { conversationId } = {}) {
     const { kept, dropped } = selectOpenQuestions([question], { maxOpenQuestions: 1 });
     if (kept.length === 0) {
       throw new Error(`open question refused: ${(dropped[0] && dropped[0].reason) || 'not kept'}`);
@@ -144,6 +154,7 @@ function createCognitionKnowledgeAdapter({ cognition, sync, foundation } = {}) {
     return proposeKind('open_question', normalized.question, {
       questionShape: normalized.shape,
       questionOptions: normalized.options,
+      ...(conversationId ? { sources: [conversationSource(conversationId)] } : {}),
     });
   }
 

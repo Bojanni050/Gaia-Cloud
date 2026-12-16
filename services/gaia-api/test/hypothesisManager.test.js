@@ -11,6 +11,7 @@ const {
   CONFIRMED_CONTRADICTED_REASON,
   DEFAULT_POLICY,
   DEFAULT_EXPIRY_DAYS,
+  DEFAULT_OPEN_QUESTION_EXPIRY_DAYS,
   isExpirable,
 } = require('../src/reasoning/hypothesisManager');
 
@@ -61,7 +62,7 @@ test('expiry: an evidence-less proposal lapses after the term, and nothing else 
   assert.equal(isExpirable(lapsedRow()), true);
   assert.equal(isExpirable(lapsedRow({ updated_at: daysAgo(1) })), false); // fresh
   assert.equal(isExpirable(lapsedRow({ evidence_for: ['m1'] })), false); // under test
-  assert.equal(isExpirable(lapsedRow({ kind: 'open_question' })), false); // another life
+  assert.equal(isExpirable(lapsedRow({ kind: 'open_question' })), false); // 20d < the 30-day question term
   assert.equal(isExpirable(lapsedRow({ kind: 'relationship' })), false);
   assert.equal(isExpirable(lapsedRow({ expired_at: daysAgo(1) })), false); // already lapsed
   assert.equal(isExpirable(lapsedRow({ status: 'testing' })), false);
@@ -70,6 +71,21 @@ test('expiry: an evidence-less proposal lapses after the term, and nothing else 
   assert.equal(isExpirable(lapsedRow({ updated_at: daysAgo(10) }), { days: 7 }), true);
   assert.equal(isExpirable(lapsedRow({ updated_at: daysAgo(10) }), { days: 30 }), false);
   assert.equal(isExpirable({ ...lapsedRow(), updated_at: undefined, updatedAt: daysAgo(20) }), true);
+});
+
+test('expiry: an unanswered open question lapses on its own term, an answered or just-raised one does not', () => {
+  assert.equal(DEFAULT_OPEN_QUESTION_EXPIRY_DAYS, 30);
+  const question = (overrides = {}) => lapsedRow({ kind: 'open_question', updated_at: daysAgo(40), ...overrides });
+  assert.equal(isExpirable(question()), true);
+  assert.equal(isExpirable(question({ updated_at: daysAgo(29) })), false); // fresh on the table
+  assert.equal(isExpirable(question({ answer: 'de korte', answered_at: daysAgo(3) })), false); // dealt with
+  assert.equal(isExpirable(question({ answeredAt: daysAgo(3) })), false); // camelCase counts too
+  assert.equal(isExpirable(question({ raised_at: daysAgo(2), raised_count: 1 })), false); // just put to the person
+  assert.equal(isExpirable(question({ raised_at: daysAgo(10), raised_count: 1 })), true); // raised long ago, still untouched
+  assert.equal(isExpirable(question({ kind: 'mental_model' })), false); // never lapses
+  assert.equal(isExpirable(question({ status: 'testing' })), false);
+  assert.equal(isExpirable(question(), { openQuestionDays: 45 }), false); // the term is policy
+  assert.equal(isExpirable(question({ updated_at: daysAgo(20) }), { openQuestionDays: 14 }), true);
 });
 
 test('expiry: evidence that arrives later revives a lapsed hypothesis', () => {

@@ -305,7 +305,11 @@ proposed ──▶ testing ──▶ corroborated ──▶ confirmed (HUMAN ONL
   unsettles it.
 - **`expired` is a lapse, not a judgement.** Only an evidence-less `proposed`
   statement can lapse; nothing is deleted and nothing is quarantined, so evidence
-  arriving later revives it (`expired → testing`, `reasoning/expiryScan.js`).
+  arriving later revives it (`expired → testing`, `reasoning/expiryScan.js`). An
+  unanswered `proposed` open question lapses the same way on its own term
+  (`GAIA_OPEN_QUESTION_EXPIRY_DAYS`, default 30; `services/gaia-api/scripts/survey-open-questions.js`
+  sizes that pile read-only) — never one answered, never one raised in the last
+  7 days. Relationships and mental models never lapse.
 - **Supersession** rejects the older contradicting statement with
   `verwerp_bron: 'consolidatie'` and a `superseded_by_id` pointer to the winner.
 - **An open question is not a hypothesis.** It is kept only when the person can
@@ -330,7 +334,7 @@ description:
 | Pass | File | Default | What it does |
 | --- | --- | --- | --- |
 | Soft-promotion scan | `reasoning/softPromotionScan.js` | on | promotes stranded `micro` hypotheses stuck in `testing` to `corroborated` |
-| Expiry pass | `reasoning/expiryScan.js` | on | lapses evidence-less `proposed` hypotheses after `GAIA_HYPOTHESIS_EXPIRY_DAYS` (14) |
+| Expiry pass | `reasoning/expiryScan.js` | on | lapses evidence-less `proposed` hypotheses after `GAIA_HYPOTHESIS_EXPIRY_DAYS` (14) and unanswered `proposed` open questions after `GAIA_OPEN_QUESTION_EXPIRY_DAYS` (30), except one raised in the last 7 days; reported per kind |
 | Belief formation | `reasoning/beliefFormationScan.js` | on | the ONLY thing that forms a statement from observations — it needs repeated ground (the same `sourceRef` in more than one conversation, or overlapping Hindsight recall ground) |
 | Aion | `reasoning/aion.js` + `aionScheduler.js` | on | when the scheduler says so (every few turns, on a session change, and when a session goes idle), asks Gaia whether anything is hers to keep and writes her answer to her own bank |
 | Logos depth gate | `logos/logos.js` | social filter | a social turn (greeting, thanks, ack, farewell) is shallow and costs nothing; every other turn gets one deep background reflection |
@@ -494,6 +498,10 @@ different things with deliberately separate switches:
   the conversation the question came from or a new one about the same subject,
   never more than three times in total, and only once the retry term has passed.
   Raising changes nothing: the question stays open until the person answers it.
+  A question formed in a turn carries that conversation as its provenance
+  (`sources: ['conversation:<id>']`, written by `retainOpenQuestion`); without it
+  the picker can never select the question, which is why every question formed
+  before that provenance was written has `raised_count` 0 forever.
 
 ## Switches
 
@@ -533,7 +541,7 @@ neither has an interval to be late on.
 | `GAIA_HYPOTHESIS_PERSISTENCE` | on | `server.js` | the whole derived-knowledge runtime: manager, pattern manager, knowledge adapter, open-question reach and the three scans |
 | `GAIA_HYPOTHESIS_FORMATION` | `'beliefs'` | `server.js` | not a flag but an enum (`'beliefs'` \| `'per_turn'`): per-turn formation is off unless `'per_turn'` |
 | `GAIA_HYPOTHESIS_SCAN` | on | `softPromotionScan.js` | the soft-promotion scan (`GAIA_HYPOTHESIS_SCAN_INTERVAL_MS`, 15 min) |
-| `GAIA_HYPOTHESIS_EXPIRY` | on | `expiryScan.js` | the expiry pass (`GAIA_HYPOTHESIS_EXPIRY_DAYS` = 14) |
+| `GAIA_HYPOTHESIS_EXPIRY` | on | `expiryScan.js` | the expiry pass (`GAIA_HYPOTHESIS_EXPIRY_DAYS` = 14, `GAIA_OPEN_QUESTION_EXPIRY_DAYS` = 30) |
 | `GAIA_BELIEF_FORMATION` | on | `beliefFormationScan.js` | the belief-formation pass (`GAIA_BELIEF_RECALL_GROUND` is a flag of its own, on by default) |
 | `GAIA_LOGOS_SOCIAL_GATE` | social filter | `logos/logos.js` | off restores the legacy depth gate |
 | `GAIA_NATIVE_SUPPORTS_VISION` | `false` | `server.js` | whether image bytes go to the generator or are OCR-described first |

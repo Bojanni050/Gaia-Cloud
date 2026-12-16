@@ -5,7 +5,11 @@ const assert = require('node:assert/strict');
 
 const { createCognitionSink } = require('../src/reasoning/cognitionSink');
 const { createExpiryScan, DEFAULT_INTERVAL_MS } = require('../src/reasoning/expiryScan');
-const { isExpirable, DEFAULT_EXPIRY_DAYS } = require('../src/reasoning/hypothesisManager');
+const {
+  isExpirable,
+  DEFAULT_EXPIRY_DAYS,
+  DEFAULT_OPEN_QUESTION_EXPIRY_DAYS,
+} = require('../src/reasoning/hypothesisManager');
 
 const silent = { warn: () => {}, info: () => {}, error: () => {} };
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -76,11 +80,17 @@ const row = (overrides = {}) => ({
 
 test('expiry gate: only an untouched, evidence-less proposal is expirable', () => {
   assert.equal(DEFAULT_EXPIRY_DAYS, 14);
+  assert.equal(DEFAULT_OPEN_QUESTION_EXPIRY_DAYS, 30);
   assert.equal(isExpirable(row()), true);
   assert.equal(isExpirable(row({ updated_at: daysAgo(1) })), false);
   assert.equal(isExpirable(row({ evidence_for: ['m1'] })), false);
+  // An open question lapses too, on its own 30-day term — this row is 20 days old.
   assert.equal(isExpirable(row({ kind: 'open_question' })), false);
-  assert.equal(isExpirable(row({ kind: 'relationship' })), false);
+  assert.equal(isExpirable(row({ kind: 'open_question', updated_at: daysAgo(40) })), true);
+  assert.equal(isExpirable(row({ kind: 'open_question', updated_at: daysAgo(40), answer: 'later' })), false);
+  assert.equal(isExpirable(row({ kind: 'open_question', updated_at: daysAgo(40), raised_at: daysAgo(1), raised_count: 1 })), false);
+  assert.equal(isExpirable(row({ kind: 'relationship', updated_at: daysAgo(40) })), false);
+  assert.equal(isExpirable(row({ kind: 'mental_model', updated_at: daysAgo(40) })), false);
   assert.equal(isExpirable(row({ status: 'testing' })), false);
   assert.equal(isExpirable(row({ expired_at: daysAgo(1) })), false);
   assert.equal(isExpirable(null), false);
@@ -109,9 +119,13 @@ test('expiry: an evidence-less proposal past the term lapses through the store',
 
   const result = await scan.runOnce();
 
-  assert.equal(result.examined, 3); // the open question is not even asked for
+  assert.equal(result.examined, 4); // 3 hypotheses + the 20-day-old question, which is under its term
   assert.equal(result.expired, 1);
   assert.deepEqual(result.ids, ['h-old']);
+  assert.deepEqual(result.byKind, {
+    hypothesis: { examined: 3, expired: 1, skipped: 2, failed: 0 },
+    open_question: { examined: 1, expired: 0, skipped: 1, failed: 0 },
+  });
   assert.equal(cognition.state.get('h-old').status, 'expired');
   assert.equal(cognition.state.get('h-old').verwerp_bron, 'verlopen');
   assert.equal(cognition.state.get('h-fresh').status, 'proposed');
@@ -119,6 +133,47 @@ test('expiry: an evidence-less proposal past the term lapses through the store',
   assert.equal(cognition.state.get('q-open').status, 'proposed');
   assert.deepEqual(cognition.calls, [['expire', 'h-old']]);
   assert.equal(cognition.synced.length, 1, 'the lapse is mirrored to Hindsight');
+});
+
+test('expiry: an old unanswered question lapses; answered, fresh and just-raised ones stay', async () => {
+  const question = (overrides = {}) => row({
+    kind: 'open_question',
+    statement: 'Wil je dat de leeslaag alleen-lezen blijft?',
+    updated_at: daysAgo(40),
+    ...overrides,
+  });
+  const cognition = fakeStore([
+    question({ id: 'q-old' }),
+    question({ id: 'q-answered', answer: 'alleen-lezen', answered_at: daysAgo(2) }),
+    question({ id: 'q-raised', raised_at: daysAgo(1), raised_count: 1 }),
+    question({ id: 'q-fresh', updated_at: daysAgo(3) }),
+    row({ id: 'r-rel', kind: 'relationship' }),
+  ]);
+  const sink = createCognitionSink({ cognition }).hypothesis;
+  const scan = createExpiryScan({ cognition, sink, env: {}, logger: silent });
+
+  const result = await scan.runOnce();
+
+  assert.equal(result.expired, 1);
+  assert.deepEqual(result.ids, ['q-old']);
+  assert.equal(result.byKind.open_question.expired, 1);
+  assert.equal(cognition.state.get('q-old').status, 'expired');
+  assert.equal(cognition.state.get('q-old').verwerp_bron, 'verlopen');
+  assert.equal(cognition.state.get('q-answered').status, 'proposed');
+  assert.equal(cognition.state.get('q-raised').status, 'proposed');
+  assert.equal(cognition.state.get('q-fresh').status, 'proposed');
+  assert.equal(cognition.state.get('r-rel').status, 'proposed');
+
+  // The question term comes from the environment: at 45 days the 40-day-old
+  // question is still fresh.
+  const cognition2 = fakeStore([question({ id: 'q-old' })]);
+  const patient = createExpiryScan({
+    cognition: cognition2,
+    sink: createCognitionSink({ cognition: cognition2 }).hypothesis,
+    env: { GAIA_OPEN_QUESTION_EXPIRY_DAYS: '45' },
+    logger: silent,
+  });
+  assert.equal((await patient.runOnce()).expired, 0);
 });
 
 test('expiry: the pass asks Cognition for proposals only', async () => {
@@ -132,7 +187,10 @@ test('expiry: the pass asks Cognition for proposals only', async () => {
 
   await scan.runOnce();
 
-  assert.deepEqual(cognition.queries, [{ status: 'proposed', kind: 'hypothesis' }]);
+  assert.deepEqual(cognition.queries, [
+    { status: 'proposed', kind: 'hypothesis' },
+    { status: 'proposed', kind: 'open_question' },
+  ]);
 });
 
 test('expiry: one failing record is counted and skipped, the rest still lapse', async () => {
@@ -221,5 +279,5 @@ test('expiry: start runs once immediately, is idempotent, and stop clears the ti
   await new Promise((resolve) => setImmediate(resolve));
   scan.stop();
 
-  assert.equal(cognition.queries.length, 1);
+  assert.equal(cognition.queries.length, 2); // one pass, two kinds asked for
 });

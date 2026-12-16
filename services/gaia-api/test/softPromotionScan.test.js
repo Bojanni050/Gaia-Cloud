@@ -90,6 +90,7 @@ test('fromStoreRecord: a store row becomes the shape the gate and the sink under
   assert.deepEqual(h, {
     id: 'h-1', statement: 'x', kind: undefined, status: 'testing', confidence: 0.85, scope: 'micro',
     evidenceFor: ['m1'], evidenceAgainst: ['m2'], updatedAt: null, expiredAt: null,
+    answer: null, answeredAt: null, raisedAt: null, raisedCount: 0, sources: [],
   });
   // Missing/odd columns degrade to empty lists, never to a crash.
   const bare = fromStoreRecord({ id: 'h-2', status: 'testing', confidence: null, scope: 'micro' });
@@ -105,6 +106,19 @@ test('fromStoreRecord: a store row becomes the shape the gate and the sink under
   assert.equal(lapsed.kind, 'hypothesis');
   assert.equal(lapsed.updatedAt, '2026-10-01T00:00:00.000Z');
   assert.equal(lapsed.expiredAt, null);
+  // ...and so do an open question's answered/raised inputs, which the expiry
+  // gate needs to leave an answered or just-raised question alone.
+  const question = fromStoreRecord({
+    id: 'q-1', status: 'proposed', kind: 'open_question',
+    answer: 'later', answered_at: '2026-11-01T00:00:00.000Z',
+    raised_at: '2026-11-02T00:00:00.000Z', raised_count: '2',
+    sources: ['conversation:c1'],
+  });
+  assert.equal(question.answer, 'later');
+  assert.equal(question.answeredAt, '2026-11-01T00:00:00.000Z');
+  assert.equal(question.raisedAt, '2026-11-02T00:00:00.000Z');
+  assert.equal(question.raisedCount, 2);
+  assert.deepEqual(question.sources, ['conversation:c1']);
 });
 
 // --- the scan --------------------------------------------------------------

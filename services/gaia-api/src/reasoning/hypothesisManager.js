@@ -198,30 +198,59 @@ function isSoftPromotable(h, policy = DEFAULT_POLICY) {
 const DEFAULT_EXPIRY_DAYS = 14;
 
 /**
+ * How long an unanswered open question may sit in `proposed` before it lapses.
+ * A question is more time-sensitive than a hypothesis — the person it waits on
+ * moves on — but 14 days is too short for something they may still answer, so
+ * the question term is its own, longer one.
+ */
+const DEFAULT_OPEN_QUESTION_EXPIRY_DAYS = 30;
+
+/** A question Gaia just put on the table is protected for this long. */
+const OPEN_QUESTION_RAISED_PROTECTION_DAYS = 7;
+
+/**
  * v1.3 lapse rule — the ONE place that decides whether a statement has expired,
  * shared by the manager and the periodic expiry pass (the same split as
  * isSoftPromotable above): a hypothesis still sitting in `proposed`, with no
  * supporting evidence at all, that nothing has touched for the term lapses.
  *
  * Deliberately narrow. A statement WITH supporting evidence is never expired by
- * this rule — it is under test, which is the ordinary cycle — a low confidence
- * is never a reason on its own, and only hypotheses lapse: open questions and
- * relationships have their own lives and their own policy. Reads camelCase (the
- * manager) and snake_case (a Cognition row) alike.
+ * this rule — it is under test, which is the ordinary cycle — and a low
+ * confidence is never a reason on its own.
+ *
+ * An open question lapses on the same shape of rule, on its own longer term: an
+ * unanswered `proposed` question nobody has touched for the question term
+ * lapses too — but never one answered (that one is dealt with, it leaves the
+ * review surface on its own) and never one raised in the last
+ * OPEN_QUESTION_RAISED_PROTECTION_DAYS: a question Gaia just put on the table
+ * is still fresh, not residue. Relationships and mental models never lapse.
+ * Reads camelCase (the manager) and snake_case (a Cognition row) alike.
  */
-function isExpirable(h, { days = DEFAULT_EXPIRY_DAYS, now = Date.now() } = {}) {
+function isExpirable(h, {
+  days = DEFAULT_EXPIRY_DAYS,
+  openQuestionDays = DEFAULT_OPEN_QUESTION_EXPIRY_DAYS,
+  now = Date.now(),
+} = {}) {
   if (!h) return false;
   const kind = h.kind || 'hypothesis';
-  if (kind !== 'hypothesis') return false;
+  if (kind !== 'hypothesis' && kind !== 'open_question') return false;
   if (h.status !== 'proposed') return false;
   if (h.expiredAt || h.expired_at) return false;
-  const evidenceFor = h.evidenceFor || h.evidence_for || [];
-  if (Array.isArray(evidenceFor) ? evidenceFor.length > 0 : Boolean(evidenceFor)) return false;
-  const termDays = Number(days);
+  const termDays = Number(kind === 'open_question' ? openQuestionDays : days);
   if (!Number.isFinite(termDays) || termDays <= 0) return false;
   const touched = Date.parse(h.updatedAt || h.updated_at || '');
   if (!Number.isFinite(touched)) return false;
-  return now - touched >= termDays * 24 * 60 * 60 * 1000;
+  if (now - touched < termDays * 24 * 60 * 60 * 1000) return false;
+  if (kind === 'open_question') {
+    if (h.answer || h.answeredAt || h.answered_at) return false;
+    const raised = Date.parse(h.raisedAt || h.raised_at || '');
+    if (Number.isFinite(raised)
+      && now - raised < OPEN_QUESTION_RAISED_PROTECTION_DAYS * 24 * 60 * 60 * 1000) return false;
+    return true;
+  }
+  const evidenceFor = h.evidenceFor || h.evidence_for || [];
+  if (Array.isArray(evidenceFor) ? evidenceFor.length > 0 : Boolean(evidenceFor)) return false;
+  return true;
 }
 
 function isValidMethod(m) {
@@ -1000,6 +1029,8 @@ module.exports = {
   isSoftPromotable,
   isExpirable,
   DEFAULT_EXPIRY_DAYS,
+  DEFAULT_OPEN_QUESTION_EXPIRY_DAYS,
+  OPEN_QUESTION_RAISED_PROTECTION_DAYS,
   DEDUP_SIMILARITY_THRESHOLD,
   similarity,
   normalizeStatement,
