@@ -34,6 +34,7 @@
  *   GAIA_NATIVE_AUTH_TOKEN  – optional bearer token.
  */
 
+const { duringToolCall } = require('./toolActivity');
 const { logLlmCall } = require('../logos/llmCallLog');
 const { logToolCall, logToolUnavailable } = require('../toolLog');
 const { logSkillGap } = require('../skillGap');
@@ -347,7 +348,7 @@ function createGaiaGenerator(options = {}) {
       // sentence alone cannot say which ability was missing.
       const args = parseToolArguments(call.arguments);
       try {
-        resultText = String((await dispatch(call.name, args)) || 'Done.');
+        resultText = String((await duringToolCall(call.name, args, () => dispatch(call.name, args))) || 'Done.');
       } catch (error) {
         ok = false;
         resultText = 'That could not be done.';

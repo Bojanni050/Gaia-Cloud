@@ -539,3 +539,10 @@
 - Conclusions: de vlakke meting van 19-11 was een toevalstreffer, dus ook de code-default en `.env.example` moeten naar on; anders brengt een nieuwe server of een verse `.env` de fade terug.
 - Actions: `services/gaia-api/src/speech/mistralTts.js` (default true, commentaar), `services/gaia-api/test/mistralTts.test.js` (ongezet = aan), `services/gaia-api/.env.example` (on + toelichting), `docs/architecture.md` (Switches-tabel). Validated: 1912/1912 tests, verify-architecture ok.
 - Deployment: push naar main; op contabo verandert het gedrag niet, daar stond de vlag al aan.
+
+## 2026-12-16 (Tool-aanroepen melden wat Gaia aan het doen is)
+
+Findings: De clients kunnen een `step`-frame tonen, maar het live pad heeft geen plan en verstuurde er nooit een. Tijdens een web search of geheugenopzoeking was er voor de persoon alleen wachten.
+Conclusions: Melden op de ene plek waar elke tool-aanroep langskomt (`appendToolRound`), per beurt afgebakend met AsyncLocalStorage zoals `withKeptNotifier`. Het frame draagt een soort uit een gesloten lijst, nooit toolnaam, servernaam, argument of resultaat. Additief: bestaande clients zien een `step` zonder index en tonen niets.
+Actions: `services/gaia-api/src/generation/toolActivity.js` (nieuw), `services/gaia-api/src/generation/gaiaGenerator.js`, `services/gaia-api/src/turn.js`, `services/gaia-api/src/responseEngine.js` (doc), `services/gaia-api/test/toolActivity.test.js` (nieuw). Validated: `npm test` 1916/1916, `verify-architecture` ok.
+Deployment: push naar main deployt gaia-api.

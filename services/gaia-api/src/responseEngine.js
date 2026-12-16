@@ -167,8 +167,10 @@ function createStreamEmitter(res) {
    * (`{ id, index, total, type, status }`, status: start|done|failed),
    * never content and never a capability id, so a step frame can never be
    * mistaken for something Gaia says. A missing/empty payload is a no-op
-   * (it must not open the stream for nothing).
-   * @param {{ id: string, index: number, total: number, type: string, status: 'start'|'done'|'failed' }} payload
+   * (it must not open the stream for nothing). The live path, which has no
+   * plan, uses the same frame for what a running tool call amounts to:
+   * `{ type: 'activity', activity, status }` (generation/toolActivity.js).
+   * @param {{ id?: string, index?: number, total?: number, type: string, activity?: string, status: 'start'|'done'|'failed' }} payload
    */
   function step(payload) {
     if (!payload || typeof payload !== 'object') return;

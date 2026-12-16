@@ -60,6 +60,7 @@ const { generateConversationTitle, withDeadline, TITLE_DEADLINE_MS } = require('
 const { resolveReachSkill, renderResearchPending } = require('./researchReach');
 const { researchJobView } = require('./researchRoutes');
 const { withKeptNotifier } = require('./reasoning/memoryTool');
+const { withToolActivity } = require('./generation/toolActivity');
 const { evaluate: evaluateLogos, decideLogosDepth, explainLogosDepth } = require('./logos/logos');
 const { logLogosGate } = require('./logos/logosLog');
 const { shouldRecall } = require('./memoryPolicy');
@@ -1550,17 +1551,24 @@ async function performStreamingTurn({
       (kept) => {
         if (!res.writableEnded) emitter.memory(kept);
       },
-      () => runTurnCore({
-        messages,
-        documents,
-        conversationId,
-        traceId,
-        desktop,
-        onDelta,
-        onResearchJob: (job) => emitter.research(researchJobView(job)),
-        signal,
-        ...turn,
-      })
+      // What she is doing while a tool runs (searching, reading her memory, ...): a `step` frame with a
+      // kind of activity and nothing else, so the client can say it instead of only pulsing.
+      () => withToolActivity(
+        (activity) => {
+          if (!res.writableEnded && !(signal && signal.aborted)) emitter.step(activity);
+        },
+        () => runTurnCore({
+          messages,
+          documents,
+          conversationId,
+          traceId,
+          desktop,
+          onDelta,
+          onResearchJob: (job) => emitter.research(researchJobView(job)),
+          signal,
+          ...turn,
+        })
+      )
     );
   } catch (_) {
     if (signal && signal.aborted) {
