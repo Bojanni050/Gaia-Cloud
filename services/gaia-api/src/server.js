@@ -60,6 +60,7 @@ const { createWebSearchTool } = require('./reasoning/webSearchTool');
 const { createWebSearchFromEnv } = require('./webSearchClient');
 const { createLogosModelClient, readLogosTimeoutMs } = require('./logos/logosModelClient');
 const { createCognitionRouter } = require('./cognitionRoutes');
+const { createReviewBasis } = require('./reviewBasis');
 const { createKairosRouter } = require('./kairosRoutes');
 const { createKairosRuntime } = require('./kairos/runtime');
 const { createDigestWriter, createDigestScheduler } = require('./kairos/digest');
@@ -831,7 +832,7 @@ function createApp(env = process.env) {
 
   // GaiaChat review surface — the human Absolute Override (list/test/reject/
   // confirm) with active supersession. Part of the client contract.
-  app.use('/cognition', createCognitionRouter({ cognition, sync: cognitionSync, auth }));
+  app.use('/cognition', createCognitionRouter({ cognition, sync: cognitionSync, auth, basis: createReviewBasis({ store: historyStore }) }));
 
   // Taking a memory back — the person's own route, for the clients' "dit klopt
   // niet" button. Deliberately independent of GAIA_MEMORY_TOOL: that switch

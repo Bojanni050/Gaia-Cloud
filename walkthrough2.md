@@ -525,3 +525,10 @@
 - Findings: na het bulk-verlopen stonden 212 geldige eenheden van die vragen (206 vragen) nog als proposed in bank gaia-logos; de overige 182 hadden geen geldige eenheid.
 - Conclusions: omkeerbaar ongeldig maken (state invalidated) in plaats van via de sink spiegelen, want spiegelen zou een verlopen vraag als nieuw actief feit opnieuw opslaan. Let op: cognitionSync.reconcile() pusht records zonder geldige eenheid opnieuw, dus ook deze.
 - Actions: geen code; 212x PATCH state=invalidated, 0 mislukt, hercontrole telt 0 geldig; validated.
+
+## 2026-12-16 (Herkomst bij open vragen en hypothesen in het reviewpaneel)
+
+- Findings: Bo kon vragen als "Whose line is it?" niet beantwoorden zonder te zien waar ze vandaan komen. Oude records hebben geen sources, maar bij 97% van de open vragen en 93% van de hypothesen staat er een user-bericht in de gespreksgeschiedenis binnen 10 minuten vóór created_at. Daarnaast serveerde de lijst verlopen open vragen (719 na het bulk-verlopen).
+- Conclusions: herkomst bij het lezen afleiden in plaats van backfillen: niets wordt opgeslagen en een match op tijd blijft herkenbaar als waarschijnlijk (basis.exact = false).
+- Actions: services/gaia-api/src/reviewBasis.js (nieuw), src/cognitionRoutes.js (basis in de lijst, verlopen open vragen eruit tenzij ?status is gevraagd), src/server.js (bedrading), test/reviewBasis.test.js (6 tests). Validated: 1912/1912 tests, verify-architecture ok.
+- Deployment: push naar main; additief veld, oudere clients negeren het.

@@ -119,7 +119,7 @@ function reviewableQuestions(records) {
     });
 }
 
-function createCognitionRouter({ cognition, sync, auth, reviewRound = createReviewRound() } = {}) {
+function createCognitionRouter({ cognition, sync, auth, basis, reviewRound = createReviewRound() } = {}) {
   if (!cognition) throw new Error('cognitionRoutes requires a cognition client');
   const router = express.Router();
   if (auth) router.use(auth);
@@ -133,10 +133,16 @@ function createCognitionRouter({ cognition, sync, auth, reviewRound = createRevi
   router.get('/hypotheses', asyncRoute(async (req, res) => {
     const { status } = req.query;
     const list = await cognition.listHypotheses(status ? { status } : {});
-    const expanded = await expandRelationships(reviewableQuestions(list), cognition);
+    // A lapsed question asks nothing anymore, and there can be hundreds of them;
+    // only a caller that asks for a status explicitly still gets them.
+    const listed = status
+      ? list
+      : (Array.isArray(list) ? list : []).filter((r) => !(r && r.kind === 'open_question' && r.status === 'expired'));
+    const expanded = await expandRelationships(reviewableQuestions(listed), cognition);
+    const explained = basis ? basis.annotate(expanded) : expanded;
     // The round only makes sense over the COMPLETE list; a status-filtered view
     // is served as it is.
-    res.json({ hypotheses: status ? expanded : reviewRound.apply(expanded) });
+    res.json({ hypotheses: status ? explained : reviewRound.apply(explained) });
   }));
 
   router.post('/hypotheses/:id/test', asyncRoute(async (req, res) => {
