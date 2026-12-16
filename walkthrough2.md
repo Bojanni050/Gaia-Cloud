@@ -507,3 +507,9 @@
 - Conclusions: filters en aggregatie horen in Postgres. Toevoegingen zijn additief; bestaande aanroepers van GET /episodes veranderen niet. strpos in plaats van LIKE, zodat % en _ letterlijk blijven. id als laatste sorteersleutel voor stabiele offset-paginering.
 - Actions: services/cognition/src/kairosEpisodes.js (q, primaryApp, stats()), services/cognition/src/routes/episodes.js (query-parameters, GET /stats), services/cognition/test/kairosEpisodes.test.js (3 tests). Validated: 90/90 tests; 13 filter- en paginacombinaties alleen-lezen tegen de live data, ids en totalen gelijk aan de oude filterlogica.
 - Deployment: nog niet. Deze wijziging moet live zijn voordat de bijbehorende CommandCenter-wijziging wordt gepusht.
+
+## 2026-12-16 (Cognition Kairos-filters live)
+
+- Findings: de vorige entry stond nog op niet gedeployd.
+- Conclusions: eerst Cognition, daarna CommandCenter, vanwege de nieuwe endpoints.
+- Actions: eb2a009 gedeployd via deploy.yml (groen); /episodes/stats en ?q= live gecontroleerd op contabo; validated.
