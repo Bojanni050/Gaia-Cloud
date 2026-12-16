@@ -519,3 +519,9 @@
 - Findings: 388 onbeantwoorde proposed open vragen zonder conversation-herkomst; de reach-picker kan die nooit stellen, ze zouden pas binnen 30 dagen vanzelf verlopen.
 - Conclusions: op verzoek van Bo meteen laten verlopen via het bestaande lifecycle-verb, geen SQL-update en geen wijziging van de termijn. Beantwoorde vragen uitgesloten.
 - Actions: geen code; 388x POST /v1/banks/gaia/hypotheses/:id/expire op contabo, 0 mislukt. Na afloop 719 expired, 11 proposed (alle beantwoord), 3 rejected, 1 testing. De Hindsight-spiegel is niet bijgewerkt; validated.
+
+## 2026-12-16 (Verlopen open vragen uit de Hindsight-spiegel)
+
+- Findings: na het bulk-verlopen stonden 212 geldige eenheden van die vragen (206 vragen) nog als proposed in bank gaia-logos; de overige 182 hadden geen geldige eenheid.
+- Conclusions: omkeerbaar ongeldig maken (state invalidated) in plaats van via de sink spiegelen, want spiegelen zou een verlopen vraag als nieuw actief feit opnieuw opslaan. Let op: cognitionSync.reconcile() pusht records zonder geldige eenheid opnieuw, dus ook deze.
+- Actions: geen code; 212x PATCH state=invalidated, 0 mislukt, hercontrole telt 0 geldig; validated.
