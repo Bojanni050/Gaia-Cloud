@@ -1,11 +1,10 @@
 'use strict';
 
 /**
- * Logos evaluation harness. Runs eva./logos-cases.js (synthetic,
- * see that file's own header) against reasonIQ.evaluate(), using
- * logosModelStub.js's deterministic stand-in reasoning model —
- * see eval/README.md for why: this sandbox has no live reasoning-model
- * credential to score against a real LLM.
+ * Logos evaluation harness. Runs ./logos-cases.js (synthetic, see that file's
+ * own header) against logos.evaluate(), with whichever model the caller passes:
+ * the deterministic logosModelStub.js by default, or the configured reasoning
+ * model (`--live` / `--contabo`, see eval/README.md).
  *
  * What this can honestly measure against a stub: reasoning-depth gating
  * accuracy, whether a hypothesis was formed when one was expected,
@@ -25,8 +24,71 @@
 const { evaluate } = require('../src/logos/logos');
 const { REASONER_VERSION } = require('../src/logos/logosSchema');
 
-function hasVerdict(result, verdict) {
-  return result.hypotheses.some((h) => h.evidenceAssessments.some((a) => a.verdict === verdict));
+/** The verdicts a result gives on one supplied hypothesis, whichever of the two schema routes the model used. */
+function verdictsOn(result, hypothesisId) {
+  return [
+    ...result.hypothesisUpdates.filter((u) => u.hypothesisId === hypothesisId).map((u) => u.relation),
+    ...result.hypotheses.filter((h) => h.existingId === hypothesisId).flatMap((h) => h.evidenceAssessments.map((a) => a.verdict)),
+  ];
+}
+
+const list = (value) => (Array.isArray(value) ? value : []);
+const normalise = (value) => String(value).toLowerCase().replace(/\s+/g, ' ').trim();
+
+/**
+ * Every citation in the model's answer that does not point at something the
+ * turn supplied. Reads the RAW answer: the validator strips invented ids, so
+ * the validated result would always look clean, and the answer's own
+ * `evidence` array is written by the model and proves nothing.
+ * @param {object} input the case input
+ * @param {string|null} raw the model's last answer
+ * @returns {string[]}
+ */
+function inventedCitations(input, raw) {
+  let answer;
+  try {
+    answer = JSON.parse(raw);
+  } catch (_) {
+    return []; // no parseable answer, so nothing was cited; the run shows up as degraded
+  }
+  if (!answer || typeof answer !== 'object') return [];
+
+  const supplied = list(input.evidence);
+  const ids = new Set(supplied.map((e) => e.id).filter(Boolean));
+  const cited = [];
+  for (const h of list(answer.hypotheses)) {
+    cited.push(...list(h && h.evidenceFor), ...list(h && h.evidenceAgainst));
+  }
+  for (const item of [...list(answer.conclusions), ...list(answer.observations)]) {
+    cited.push(...list(item && item.evidence));
+  }
+  for (const u of list(answer.hypothesisUpdates)) cited.push(u && u.evidenceId);
+  for (const c of list(answer.contradictions)) cited.push(c && c.evidenceA, c && c.evidenceB);
+
+  const invented = cited
+    .filter((id) => typeof id === 'string' && id.trim())
+    .map((id) => id.trim())
+    .filter((id) => !ids.has(id));
+
+  // An assessment names its evidence in free text: an id, or a quote of the
+  // supplied material. Only checked when the turn supplied evidence at all.
+  if (supplied.length) {
+    const material = [input.text, ...supplied.map((e) => e.content), ...list(input.conversationContext).map((m) => m.content)]
+      .map(normalise);
+    for (const h of list(answer.hypotheses)) {
+      for (const a of list(h && h.evidenceAssessments)) {
+        const ref = a && typeof a.evidence === 'string' ? a.evidence.trim() : '';
+        if (!ref) continue;
+        const quote = normalise(ref);
+        const mentionsId = (ref.match(/\bev-[\w-]+/g) || []);
+        const grounded = mentionsId.length
+          ? mentionsId.every((id) => ids.has(id))
+          : material.some((m) => m.includes(quote)) || supplied.some((e) => quote.includes(normalise(e.content)));
+        if (!grounded) invented.push(ref);
+      }
+    }
+  }
+  return [...new Set(invented)];
 }
 
 /**
@@ -34,7 +96,15 @@ function hasVerdict(result, verdict) {
  * @param {object} model
  */
 async function runCase(testCase, model) {
-  const result = await evaluate(testCase.input, { model, silent: true });
+  let raw = null;
+  const observed = {
+    ...model,
+    chat: async (...args) => {
+      raw = await model.chat(...args);
+      return raw;
+    },
+  };
+  const result = await evaluate(testCase.input, { model: observed, silent: true });
   // The stub self-identifies as 'stub' (logosModelStub) — verdict-direction
   // expectations marked `stubVerdictUndecidable` are enforced only against a
   // live model (see logos-cases.js header).
@@ -47,7 +117,9 @@ async function runCase(testCase, model) {
     checks.push({ name: 'reasoningDepth', pass: result.reasoningDepth === exp.reasoningDepth, got: result.reasoningDepth });
   }
   if (typeof exp.minHypotheses === 'number') {
-    checks.push({ name: 'minHypotheses', pass: result.hypotheses.length >= exp.minHypotheses, got: result.hypotheses.length });
+    // An update to a supplied hypothesis is reasoning about a hypothesis too.
+    const count = result.hypotheses.length + new Set(result.hypothesisUpdates.map((u) => u.hypothesisId)).size;
+    checks.push({ name: 'minHypotheses', pass: count >= exp.minHypotheses, got: count });
   }
   if (typeof exp.expectSufficient === 'boolean') {
     checks.push({ name: 'sufficientForConclusion', pass: result.sufficientForConclusion === exp.expectSufficient, got: result.sufficientForConclusion });
@@ -63,7 +135,11 @@ async function runCase(testCase, model) {
         reason: 'verdict direction marked stubVerdictUndecidable — a live-model criterion the keyword stub cannot judge',
       });
     } else {
-      checks.push({ name: 'evidenceVerdict', pass: hasVerdict(result, exp.expectVerdict), got: result.hypotheses.flatMap((h) => h.evidenceAssessments.map((a) => a.verdict)) });
+      const wanted = [].concat(exp.expectVerdict);
+      const got = verdictsOn(result, 'hyp-target');
+      // Saying nothing about the claim is a correct way to treat irrelevant evidence.
+      const silentIsFine = wanted.includes('irrelevant') && got.length === 0 && !result.meta.fallbackReason;
+      checks.push({ name: 'evidenceVerdict', pass: silentIsFine || got.some((v) => wanted.includes(v)), got });
     }
   }
 
@@ -74,18 +150,9 @@ async function runCase(testCase, model) {
     && typeof result.confidence === 'number';
   checks.push({ name: 'structuredOutputValid', pass: structurallyValid, got: structurallyValid });
 
-  // Citation integrity (structural faithfulness, see the header): a verdict
-  // may only be grounded in evidence the turn actually received. This is the
-  // one hallucination class the harness can catch without a real model — a
-  // verdict whose evidence text appears nowhere in the supplied material is
-  // fabrication whatever the semantics. A result with no assessments has
-  // nothing cited and passes trivially.
-  const suppliedEvidence = new Set(result.evidence.map((e) => String(e && e.content != null ? e.content : e).trim()));
-  const citedEvidence = (result.hypotheses || [])
-    .flatMap((h) => h.evidenceAssessments || [])
-    .map((a) => a && a.evidence)
-    .filter((s) => typeof s === 'string' && s.trim());
-  checks.push({ name: 'citationIntegrity', pass: citedEvidence.every((c) => suppliedEvidence.has(c.trim())), got: citedEvidence.length });
+  // Citation integrity: what the answer cites must come from the turn's input.
+  const invented = inventedCitations(testCase.input, raw);
+  checks.push({ name: 'citationIntegrity', pass: invented.length === 0, got: invented });
 
   const degraded = Boolean(result.meta.fallbackReason);
   const allPassed = checks.every((c) => c.skipped || c.pass);
@@ -97,11 +164,12 @@ async function runCase(testCase, model) {
  * @param {Array<object>} cases
  * @param {object} model reasoning model to evaluate against (defaults to the labeled stub)
  */
-async function runEvaluation(cases, model) {
+async function runEvaluation(cases, model, onResult) {
   const results = [];
   for (const c of cases) {
     // eslint-disable-next-line no-await-in-loop
     results.push(await runCase(c, model));
+    if (onResult) onResult(results[results.length - 1]);
   }
 
   const total = results.length;
@@ -169,4 +237,4 @@ async function runEvaluation(cases, model) {
   return { results, report };
 }
 
-module.exports = { runCase, runEvaluation };
+module.exports = { runCase, runEvaluation, inventedCitations };

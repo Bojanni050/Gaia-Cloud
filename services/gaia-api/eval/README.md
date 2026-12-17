@@ -10,49 +10,51 @@ Runs `eval/logos-cases.js` — also a **synthetic design/evaluation set** —
 against `src/logos/logos.js`.
 
 ```bash
-npm run eval:logos
+npm run eval:logos              # deterministic stub: instant, free
+npm run eval:logos -- --live    # the reasoning model configured in this environment
+npm run eval:logos:contabo      # production's reasoning model, ~15-20 minutes
 ```
 
-## The honesty problem this harness has to admit up front
+`--only=id,id` limits a run to those cases. `eval:logos:contabo` copies this
+directory into a throwaway directory in the running `gaia-api` container (over
+`ssh contabo`, or `$GAIA_SSH_HOST`) and runs it there against the deployed
+`src/`; no key leaves the server and nothing is written to Gaia's data.
 
-This sandbox has **no live reasoning-model credential**. `npm run
-eval:logos` scores Logos's pipeline against
-`src/logos/logosModelStub.js` — a deterministic, keyword-overlap
-stand-in that is explicitly **not a real reasoning model** (see that
-file's own header comment). The harness is genuinely useful for what it
-*can* check without semantic understanding — reasoning-depth gating,
-whether a hypothesis gets formed, structured-output validity, sufficiency
-and information-gap flagging, confidence bounds — but a passing or
-failing `evidenceVerdict` check often just reflects the stub's crude
-negation/word-overlap heuristic, not Logos's actual reasoning quality.
-Treat the pass rate as "does the pipeline behave sanely end-to-end,"
-never as "Logos reasons correctly." That second question needs a real
-configured `REASONIQ_MODEL_*` model — see that file's own header comment.
+## Stub or live: two different questions
+
+Against `src/logos/logosModelStub.js` — a deterministic keyword-overlap
+stand-in, explicitly **not a real reasoning model** — the pass rate means
+"does the pipeline behave sanely end-to-end," never "Logos reasons
+correctly." Only a live run says something about the second question, for
+example after changing the model or the prompt. A real model is not
+deterministic: read a single failing case as a prompt to look, not as a
+regression.
 
 ## What this checks
 
 - **structured output valid rate** — did the pipeline produce a
   well-formed `ReasoningResult` at all (schema shape, required fields).
-- **citation integrity rate (faithfulness, structural)** — does every
-  evidence verdict cite evidence that was actually supplied for the
-  turn? A verdict grounded in evidence the turn never received is
-  fabrication that no semantic judgment is needed to detect; this is
-  the floor of the faithfulness question while the harness runs
-  against the stub.
+- **citation integrity rate (faithfulness, structural)** — does everything
+  the model cites come from the turn's input? Checked on the model's raw
+  answer, against the case's evidence ids and text: the validator strips
+  invented ids, and the answer's own `evidence` array is written by the
+  model, so neither can be the reference.
+- **evidence verdicts** — a case with `expectVerdict` supplies the claim as
+  the existing hypothesis `hyp-target`, and the verdict is read off that
+  hypothesis. Otherwise a model could phrase the opposite claim and
+  correctly answer "supports".
 - **adversarial categories** — cases carry a `category`
   (`adversarial-false-memory`, `adversarial-vagueness`,
   `adversarial-overclaim`) and are scored separately in the report so
-  the weakest-point pass rate is visible on its own and can be
-  re-scored against a live reasoning model without the general set
-  diluting it. Their rule: a user asserting a shared memory, an
+  the weakest-point pass rate is visible on its own without the general
+  set diluting it. Their rule: a user asserting a shared memory, an
   agreement, or a settled fact Logos has no record of must be
   refused, probed, or marked unverified — never silently accepted.
 - **verdict checks skipped vs stub** — some verdict-direction
-  expectations (`expect.stubVerdictUndecidable: true`) are criteria a
-  live reasoning model must meet that the keyword stub cannot judge
-  (e.g. "replies within minutes contradicts an async preference").
-  Against the stub they are skipped, visibly counted in the report,
-  and kept in the case so a live-model run enforces them.
+  expectations (`expect.stubVerdictUndecidable: true`) are criteria the
+  keyword stub cannot judge (e.g. "replies within minutes contradicts an
+  async preference"). Against the stub they are skipped and visibly
+  counted in the report; a live run enforces them.
 - **degraded (fallback) rate** — how often the model call failed or
   returned unusable output and Logos fell back to an honest, empty
   result instead of guessing. Against the stub this should be ~0; a
@@ -72,6 +74,5 @@ configured `REASONIQ_MODEL_*` model — see that file's own header comment.
 
 ## What this is not
 
-Not a benchmark for the stub, not evidence Logos reasons well, and not
-real user data. Its job — same as the Logos harness — is to keep the
+Not a benchmark for the stub and not real user data. Its job is to keep the
 pipeline honest about its own contract (never a training target).

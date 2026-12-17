@@ -89,6 +89,14 @@ async function chat(messages) {
     });
   }
 
+  const hypothesisUpdates = (payload?.existingHypotheses || []).flatMap((h) => evidenceList.map((e) => ({
+    hypothesisId: h.id,
+    evidenceId: e.id || null,
+    relation: stubVerdict(e.content || e, h.statement).verdict,
+    confidenceDelta: 0,
+    rationale: 'stub: keyword overlap heuristic',
+  })));
+
   const result = {
     interpretation: hasQuestionCue
       ? `The user is asking about: ${text.slice(0, 160)}`
@@ -99,6 +107,7 @@ async function chat(messages) {
       origin: 'supplied',
     })),
     hypotheses,
+    hypothesisUpdates,
     contradictions: [],
     uncertainties: evidenceList.length === 0 ? ['no supporting evidence was supplied for this turn'] : [],
     informationGaps: [

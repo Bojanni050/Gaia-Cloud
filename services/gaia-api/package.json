@@ -9,6 +9,7 @@
     "start": "node src/server.js",
     "test": "node --test test/*.test.js",
     "eval:logos": "node eval/run-logos.js",
+    "eval:logos:contabo": "node eval/run-logos.js --contabo",
     "eval:hypothesis": "node eval/run-hypothesis.js",
     "eval:pattern": "node eval/run-pattern.js",
     "eval:memory": "node eval/run-memoryworthiness.js",

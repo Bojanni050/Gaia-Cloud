@@ -546,3 +546,11 @@ Findings: De clients kunnen een `step`-frame tonen, maar het live pad heeft geen
 Conclusions: Melden op de ene plek waar elke tool-aanroep langskomt (`appendToolRound`), per beurt afgebakend met AsyncLocalStorage zoals `withKeptNotifier`. Het frame draagt een soort uit een gesloten lijst, nooit toolnaam, servernaam, argument of resultaat. Additief: bestaande clients zien een `step` zonder index en tonen niets.
 Actions: `services/gaia-api/src/generation/toolActivity.js` (nieuw), `services/gaia-api/src/generation/gaiaGenerator.js`, `services/gaia-api/src/turn.js`, `services/gaia-api/src/responseEngine.js` (doc), `services/gaia-api/test/toolActivity.test.js` (nieuw). Validated: `npm test` 1916/1916, `verify-architecture` ok.
 Deployment: push naar main deployt gaia-api.
+
+## 2026-12-17 (Logos-evals bruikbaar tegen het echte model)
+
+- Findings: De eerste run tegen het echte reasoning-model gaf 24/41, maar 15 van de 17 fails lagen aan de test: de citatiecheck vergeleek met de `evidence` die het model zelf teruggeeft, case-evidence had geen id, verdicts werden gelezen op een hypothese die het model vrij formuleert, en simple-01 eiste "insufficient" voor de hoofdstad van Letland.
+- Conclusions: Citaties toetsen op het ruwe antwoord tegen de input (de validator stript verzonnen ids, dus na validatie is er niets meer te zien). Cases met een verwacht verdict krijgen de stelling mee als `existingHypotheses`, zoals in productie. Een live run moet een commando zijn, anders gebeurt hij niet na een modelwissel.
+- Actions: `services/gaia-api/eval/logos-harness.js`, `services/gaia-api/eval/logos-cases.js`, `services/gaia-api/eval/run-logos.js` (`--live`, `--contabo`, `--only`), `services/gaia-api/eval/README.md`, `services/gaia-api/package.json` (`eval:logos:contabo`), `services/gaia-api/src/logos/logosModelStub.js` (hypothesisUpdates), `services/gaia-api/test/logosEvalHarness.test.js` (nieuw). Validated: `npm test` 1921/1921, verify-architecture ok, stub 41/41, live (deepseek-v4-flash) 38/41, 0 fallbacks.
+- Deployment: push naar main herbouwt gaia-api; geen wijziging in runtimegedrag.
+- Open punt: als een beurt geen evidence heeft, laat `resolveProvenance` in `logosValidate.js` alles door wat het model als evidence-id invult (`known.size ? filter : passthrough`). Het model doet dat ook echt (shallow-03, shallow-heuristic-02).

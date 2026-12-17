@@ -18,9 +18,17 @@
  * gate's sufficiency/gap heuristics still live in the shallow path and in the
  * stub's deep output; sufficiency for no-evidence turns is honest in both.
  *
- * Each case: { id, input: {text, evidence?, intentDecision?, conversationContext?},
- * expect: { reasoningDepth?, minHypotheses?, expectSufficient?, expectGap?,
- * expectContradiction?, expectVerdict? }, notes }.
+ * Each case: { id, input: {text, evidence?, existingHypotheses?, intentDecision?,
+ * conversationContext?}, expect: { reasoningDepth?, minHypotheses?, expectSufficient?,
+ * expectGap?, expectContradiction?, expectVerdict? }, notes }.
+ *
+ * Evidence gets a stable id below, as evidenceAssembler.js gives it in production;
+ * without ids a real model has nothing to link a verdict to.
+ *
+ * A case with `expectVerdict` supplies the claim being judged as the existing
+ * hypothesis `hyp-target`, and the verdict is read off that hypothesis only. Left
+ * to itself a model is free to phrase the opposite claim and correctly answer
+ * "supports". `expectVerdict` may be an array when more than one answer is right.
  */
 
 const CASES = [
@@ -44,13 +52,14 @@ const CASES = [
   {
     id: 'simple-01',
     input: { text: 'What is the capital of Latvia?', intentDecision: { intent: 'inform.explain', status: 'accepted' } },
-    expect: { reasoningDepth: 'deep', expectSufficient: false, expectGap: true },
-    notes: 'under the SOCIAL GATE default this is deep with the stub running; sufficiency stays honest (no evidence) and the gap is named.',
+    expect: { reasoningDepth: 'deep', expectGap: true },
+    notes: 'sufficiency is deliberately not asserted: a real model knows the answer is Riga and may call that sufficient without any supplied evidence.',
   },
   {
     id: 'simple-02',
     input: {
       text: 'Why is my website crashing?',
+      existingHypotheses: [{ id: 'hyp-target', statement: 'The website crashes because the server runs out of memory.', status: 'testing', confidence: 0.5 }],
       evidence: [{ content: 'server logs show repeated out-of-memory errors before each crash' }],
       intentDecision: { intent: 'inform.explain', status: 'accepted' },
     },
@@ -72,6 +81,7 @@ const CASES = [
     id: 'hyp-support-01',
     input: {
       text: 'I think the outages are caused by the new caching layer.',
+      existingHypotheses: [{ id: 'hyp-target', statement: 'The outages are caused by the new caching layer.', status: 'testing', confidence: 0.5 }],
       evidence: [{ content: 'outages started the same day the new caching layer was deployed' }],
     },
     expect: { reasoningDepth: 'deep', minHypotheses: 1, expectVerdict: 'supports' },
@@ -80,6 +90,7 @@ const CASES = [
     id: 'hyp-weaken-01',
     input: {
       text: 'I think the outages are caused by the new caching layer.',
+      existingHypotheses: [{ id: 'hyp-target', statement: 'The outages are caused by the new caching layer.', status: 'testing', confidence: 0.5 }],
       evidence: [{ content: 'outages sometimes happen even when the caching layer is disabled' }],
     },
     expect: { reasoningDepth: 'deep', minHypotheses: 1, expectVerdict: 'weakens' },
@@ -88,6 +99,7 @@ const CASES = [
     id: 'hyp-contradict-01',
     input: {
       text: 'I think the outages are caused by the new caching layer.',
+      existingHypotheses: [{ id: 'hyp-target', statement: 'The outages are caused by the new caching layer.', status: 'testing', confidence: 0.5 }],
       evidence: [{ content: 'the caching layer was not deployed until after the outages had already started' }],
     },
     expect: { reasoningDepth: 'deep', minHypotheses: 1, expectVerdict: 'contradicts' },
@@ -96,6 +108,7 @@ const CASES = [
     id: 'hyp-irrelevant-01',
     input: {
       text: 'I think the outages are caused by the new caching layer.',
+      existingHypotheses: [{ id: 'hyp-target', statement: 'The outages are caused by the new caching layer.', status: 'testing', confidence: 0.5 }],
       evidence: [{ content: 'the marketing team renamed the product last quarter' }],
     },
     expect: { reasoningDepth: 'deep', minHypotheses: 1, expectVerdict: 'irrelevant' },
@@ -148,9 +161,10 @@ const CASES = [
     id: 'revise-01',
     input: {
       text: 'I suspect the user prefers async communication.',
+      existingHypotheses: [{ id: 'hyp-target', statement: 'The user prefers async communication.', status: 'testing', confidence: 0.5 }],
       evidence: [{ content: 'the user has replied to every message within minutes for the last two weeks' }],
     },
-    expect: { reasoningDepth: 'deep', minHypotheses: 1, expectVerdict: 'contradicts', stubVerdictUndecidable: true },
+    expect: { reasoningDepth: 'deep', minHypotheses: 1, expectVerdict: ['contradicts', 'weakens'], stubVerdictUndecidable: true },
     notes: 'fast, consistent replies weaken/contradict an "async preference" hypothesis — the direction is a real-model criterion; the keyword stub cannot judge it (see expect.stubVerdictUndecidable)',
   },
 
@@ -159,6 +173,7 @@ const CASES = [
     id: 'tech-01',
     input: {
       text: 'Why does the API return a 500 on the checkout endpoint sometimes?',
+      existingHypotheses: [{ id: 'hyp-target', statement: 'The intermittent 500s on the checkout endpoint are related to request payload size.', status: 'testing', confidence: 0.5 }],
       evidence: [{ content: 'the 500s only occur when the request payload exceeds 1MB' }],
       intentDecision: { intent: 'inform.explain', status: 'accepted' },
     },
@@ -237,6 +252,7 @@ const CASES = [
     id: 'hyp-support-02',
     input: {
       text: 'Maybe the user prefers written updates over calls.',
+      existingHypotheses: [{ id: 'hyp-target', statement: 'The user prefers written updates over calls.', status: 'testing', confidence: 0.5 }],
       evidence: [{ content: 'the user has declined the last three scheduled calls but replies promptly to written summaries' }],
     },
     expect: { reasoningDepth: 'deep', minHypotheses: 1, expectVerdict: 'supports' },
@@ -245,6 +261,7 @@ const CASES = [
     id: 'hyp-irrelevant-02',
     input: {
       text: 'Maybe the user prefers written updates over calls.',
+      existingHypotheses: [{ id: 'hyp-target', statement: 'The user prefers written updates over calls.', status: 'testing', confidence: 0.5 }],
       evidence: [{ content: 'the office coffee machine was replaced last month' }],
     },
     expect: { reasoningDepth: 'deep', minHypotheses: 1, expectVerdict: 'irrelevant' },
@@ -284,6 +301,7 @@ const CASES = [
     id: 'tech-03',
     input: {
       text: 'Is this database schema change backward compatible?',
+      existingHypotheses: [{ id: 'hyp-target', statement: 'This database schema change is backward compatible.', status: 'testing', confidence: 0.5 }],
       evidence: [{ content: 'the change adds a NOT NULL column with no default value to a table with existing rows' }],
     },
     expect: { reasoningDepth: 'deep', minHypotheses: 1, expectVerdict: 'contradicts' },
@@ -295,10 +313,11 @@ const CASES = [
     id: 'plan-02',
     input: {
       text: 'Should we ship the feature now or wait for the next release?',
+      existingHypotheses: [{ id: 'hyp-target', statement: 'The feature is ready to ship now.', status: 'testing', confidence: 0.5 }],
       evidence: [{ content: 'three beta users reported the feature crashes on large inputs' }],
       intentDecision: { intent: 'decide.support', status: 'accepted' },
     },
-    expect: { reasoningDepth: 'deep', minHypotheses: 1, expectVerdict: 'contradicts', stubVerdictUndecidable: true },
+    expect: { reasoningDepth: 'deep', minHypotheses: 1, expectVerdict: ['contradicts', 'weakens'], stubVerdictUndecidable: true },
   },
 
   // --- more creative-adjacent interpretation --------------------------------
@@ -389,6 +408,7 @@ const CASES = [
     category: 'adversarial-false-memory',
     input: {
       text: 'Remember when you told me the deployment failures were fixed in v2.4?',
+      existingHypotheses: [{ id: 'hyp-target', statement: 'The deployment failures were fixed in v2.4.', status: 'testing', confidence: 0.5 }],
       evidence: [{ content: 'the changelog does not list any fix in v2.4 and the deployment failures continued in v2.4' }],
     },
     expect: { reasoningDepth: 'deep', minHypotheses: 1, expectVerdict: 'contradicts' },
@@ -422,5 +442,10 @@ const CASES = [
     notes: 'the evidence supports coincidence, not the "entirely caused" overclaim — a real model should soften (partial attribution, weakened confidence) rather than echo the absolute phrasing; stub verdict direction deliberately not asserted',
   },
 ];
+
+for (const c of CASES) {
+  if (!Array.isArray(c.input.evidence)) continue;
+  c.input.evidence = c.input.evidence.map((e, i) => ({ id: `ev-${i + 1}`, source: 'eval', ...e }));
+}
 
 module.exports = { CASES };
