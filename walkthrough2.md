@@ -554,3 +554,9 @@ Deployment: push naar main deployt gaia-api.
 - Actions: `services/gaia-api/eval/logos-harness.js`, `services/gaia-api/eval/logos-cases.js`, `services/gaia-api/eval/run-logos.js` (`--live`, `--contabo`, `--only`), `services/gaia-api/eval/README.md`, `services/gaia-api/package.json` (`eval:logos:contabo`), `services/gaia-api/src/logos/logosModelStub.js` (hypothesisUpdates), `services/gaia-api/test/logosEvalHarness.test.js` (nieuw). Validated: `npm test` 1921/1921, verify-architecture ok, stub 41/41, live (deepseek-v4-flash) 38/41, 0 fallbacks.
 - Deployment: push naar main herbouwt gaia-api; geen wijziging in runtimegedrag.
 - Open punt: als een beurt geen evidence heeft, laat `resolveProvenance` in `logosValidate.js` alles door wat het model als evidence-id invult (`known.size ? filter : passthrough`). Het model doet dat ook echt (shallow-03, shallow-heuristic-02).
+
+## 2026-12-18 (Hypothesecontract v2: vier correcties)
+
+- Findings: Een tweede controle van `docs/hypothesis-contract/HYPOTHESIS-CONTRACT.md` tegen de code vond vier onjuistheden: `supersede()` is een handeling van een mens en geen consolidatie; `external_key` bestaat alleen op `episodes`; Gaia's refine gaat alleen vanuit `corroborated` buiten de tabel om; de README noemde de benchmark verplaatst terwijl dat niet zo was.
+- Conclusions: Tekst gelijkgetrokken met de code; het contract blijft een concept tot D10 en D12 besloten zijn.
+- Actions: contract en README in beide repo's aangepast, benchmark verplaatst naar `docs/memory-benchmark/`, twee ankers in het JSON-blok; validated (verifier 20/20, kopieën identiek). Als concept gecommit, zonder de benchmark.
