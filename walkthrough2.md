@@ -560,3 +560,9 @@ Deployment: push naar main deployt gaia-api.
 - Findings: Een tweede controle van `docs/hypothesis-contract/HYPOTHESIS-CONTRACT.md` tegen de code vond vier onjuistheden: `supersede()` is een handeling van een mens en geen consolidatie; `external_key` bestaat alleen op `episodes`; Gaia's refine gaat alleen vanuit `corroborated` buiten de tabel om; de README noemde de benchmark verplaatst terwijl dat niet zo was.
 - Conclusions: Tekst gelijkgetrokken met de code; het contract blijft een concept tot D10 en D12 besloten zijn.
 - Actions: contract en README in beide repo's aangepast, benchmark verplaatst naar `docs/memory-benchmark/`, twee ankers in het JSON-blok; validated (verifier 20/20, kopieën identiek). Als concept gecommit, zonder de benchmark.
+
+## 2026-12-18 (Hypothesen: demotie, reopen, alleen een mens bevestigt)
+
+- Findings: De consolidator verwierp bij tegenspraak ook een `corroborated` hypothese, zonder weg terug, en een agent kon via `confirm_hypothesis` zelf een feit maken.
+- Conclusions: Besluit van Bo op D12, D6 en D10 van het hypothesecontract: de machine neemt geen onomkeerbaar besluit en bevestigen is aan een mens. CLI en REST kunnen nog bevestigen, dus geen harde grens.
+- Actions: CortexIQ: demotie naar `testing`, `ReopenHypothesis` (dashboard en CLI), MCP-tool `confirm_hypothesis` en prompts verwijderd, README, `.env.example`, integratietest; contract v3 in beide repo's; validated (`go test ./...` met testdatabase groen, verifier 23/23; dashboardknop niet in een browser bekeken).

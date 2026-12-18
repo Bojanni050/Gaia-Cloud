@@ -10,7 +10,7 @@ and different reviewers.
 
 | File | What it is | Verified |
 |---|---|---|
-| `HYPOTHESIS-CONTRACT.md` | **v2, DRAFT for review — not normative until D10 and D12 are decided.** Status vocabulary, transition tables as they exist in code *including off-table exceptions* (refine, reopen, retract, supersede, correct), the decision ledger D1–D12, the bridge loop (labelled PROPOSAL — nothing of it is built), provenance pointer format | `verify-hypothesis-contract.js` — 20/20 checks green against both checkouts |
+| `HYPOTHESIS-CONTRACT.md` | **v3.** Status vocabulary, transition tables as they exist in code including off-table exceptions, the decision ledger D1–D12, the bridge loop (labelled PROPOSAL — nothing of it is built), provenance pointer format | `verify-hypothesis-contract.js` — 23/23 checks green against both checkouts |
 | `verify-hypothesis-contract.js` | the verifier: parses Go `validTransitions` and JS `VALID_TRANSITIONS` out of the source, checks both diff directions, and confirms the name anchors (functions/guards/literals the behavioural deltas cite) still exist | run below |
 
 ## How to verify
@@ -41,17 +41,11 @@ is now explicitly a proposal with an `external_key` coupling suggestion; the
 "only a human confirms" rule is stated as convention, not enforcement; CI
 wiring is listed as to-be-done, not done.
 
-## The two decisions that matter most
+## Decisions
 
-Per the review's advice, decide these together — they are the ones that
-change behaviour:
-
-- **D10 — who may confirm** (CortexIQ's agent-callable confirm vs Gaia's
-  human-only Absolute Override).
-- **D12 — may the machine take an irreversible decision** (CortexIQ's
-  auto-reject from `corroborated` with no reopen vs Gaia's demote-to-testing
-  and reopenable supersession). D6 (a human reopen for CortexIQ) is the
-  prerequisite that unchains D12.
+Agreed: D2, D7, D9, and since 2026-12-18 D6 (human reopen), D10 (only a person
+confirms) and D12 (a contradiction demotes `corroborated`). Open: D1, D4, D5, D8
+and D11.
 
 ## Where to put things in the repos (when the draft is accepted)
 

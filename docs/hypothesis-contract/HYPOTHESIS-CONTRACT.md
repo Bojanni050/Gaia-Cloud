@@ -4,7 +4,8 @@
 > byte-identical copy at `cortexiq/docs/HYPOTHESIS-CONTRACT.md`. Never edit one
 > without the other; the verifier below fails the build if they drift from code.
 >
-> **Status: DRAFT for review — not normative until Bo decides D10 and D12.**
+> **Status: D2, D6, D7, D9, D10 and D12 are agreed and normative. D1, D4, D5,
+> D8 and D11 are still open.**
 > Every code claim below was verified against the trees of 2026-12-18:
 > CortexIQ `internal/brain/` (hypothesis.go, consolidate_hypothesis.go,
 > hypothesis_lapse.go, counter_hypothesis.go, external.go) and Gaia
@@ -48,16 +49,15 @@ it until the anchor moves.
 | What it holds | knowledge about the person (kinds: hypothesis, mental model, relationship, open question) | beliefs about memory content (methods: asserted, counter, inferred) |
 | Lifecycle owner | Cognition (`transitions.js`, `hypotheses.js`) | Brain (`hypothesis.go`, `hypothesis_lapse.go`) |
 | Who proposes | Logos (prompt-level faculty; Cognition never reasons) | agents (`asserted`), consolidator (`inferred`), critic (`counter`) |
-| Who confirms | a human, by convention (see D10) | currently user *or* agent — see D10 |
+| Who confirms | a person (D10) | a person: dashboard or CLI, no MCP tool (D10) |
 | Machine tier | `corroborated`, narrow: micro + testing + C ≥ 0.80 + no contradiction (`hypothesisManager.js`) | `corroborated`, narrow: LLM verdict `supports` + confidence ≥ `HypothesisAutoConfirmThreshold` + testing + pair check (`consolidate_hypothesis.go`) |
-| What a machine does with a contradicted `corroborated` | demotes a micro back to `testing` (never presents as settled) | above `HypothesisAutoRejectThreshold`: **rejects definitively**; below: records the evidence, changes nothing (see D12) |
+| What a machine does with a contradicted `corroborated` | demotes a micro back to `testing` | demotes back to `testing` at or above `HypothesisAutoRejectThreshold`; below it only records the evidence (D12) |
 | Where it is recalled from | mirrored into the derived store (`gaia:*`), never as a recall line on an ordinary turn | reflected answers carry open hypotheses separately, never as sources |
 
-**"Only a human confirms" is a convention, not an enforcement.** Cognition
-has no authentication of its own (whoever can reach it acts), and CortexIQ's
-MCP `confirm_hypothesis` is callable by an agent. Until D10 is decided and
-implemented, the rule rests on API discipline on both sides. This paragraph is
-the contract being honest about its own force.
+**"Only a human confirms" is narrowed, not enforced.** CortexIQ offers no MCP
+tool to confirm, but its CLI and REST API still accept it from anyone with shell
+access or an API token, and Cognition has no authentication of its own. The rule
+rests on which surfaces agents are given.
 
 ## 3. Canonical vocabulary
 
@@ -95,27 +95,28 @@ free-text `rejection_reason` maps onto it:
 ```
 proposed    → testing | rejected | lapsed
 testing     → corroborated | confirmed | rejected | proposed | lapsed
-corroborated→ confirmed | rejected | proposed
+corroborated→ confirmed | rejected | testing | proposed
 confirmed   → (no machine edge)
-rejected    → (no edge at all — no reopen exists; see D6)
+rejected    → (no machine edge; ReopenHypothesis is a named human-only exception → testing)
 lapsed      → proposed | rejected
 ```
 
-Off-table behaviour the table hides (all verified in code):
+Behaviour the table does not show (all verified in code):
 
-- `corroborated → proposed` is **not a demotion** — it is `RefineHypothesis`
-  (`hypothesis.go`: "can only refine from testing or corroborated"), a new
-  formulation that must be re-tested. There is **no** contradiction-demotion
-  path at all.
-- On contradicting evidence (`consolidate_hypothesis.go`): at or above
-  `HypothesisAutoRejectThreshold` the machine **rejects definitively** — from
-  `proposed`, `testing` *and* `corroborated` — and `rejected` has no exit;
-  below the threshold the evidence is recorded (`recordUnactedEvidence`)
-  and the status does not move. A contradiction never demotes in CortexIQ.
-- `ConfirmHypothesis` (`hypothesis.go`) checks only `ConfirmedFactID` and the
-  transition table — **not** the counter-pair. A human can confirm both
-  halves of a pair; "at most one of a pair" is enforced on the machine
-  corroborate path only (`counterpartIsSupported`).
+- `corroborated → testing` is the contradiction demotion (`demoteHypothesis`);
+  `corroborated → proposed` is `RefineHypothesis`, a new formulation that must
+  be re-tested.
+- On contradicting evidence at or above `HypothesisAutoRejectThreshold` the
+  machine rejects from `proposed` and `testing`, and demotes from
+  `corroborated`; the table still allows `corroborated → rejected`, which only
+  a person takes. Below the threshold the evidence is recorded and the status
+  does not move.
+- `ReopenHypothesis` is the only way out of `rejected`: reason required, no MCP
+  tool.
+- `ConfirmHypothesis` checks only `ConfirmedFactID` and the transition table,
+  **not** the counter-pair. A person can confirm both halves of a pair; "at most
+  one of a pair" is enforced on the machine corroborate path only
+  (`counterpartIsSupported`).
 
 ### Gaia (`services/cognition/src/transitions.js`, `VALID_TRANSITIONS`)
 
@@ -150,15 +151,13 @@ machine, with three named exits that a person starts.
 
 Each delta is a decision to make once, here, and implement the same way on
 both sides. `Status` is `agreed` (decided, normative) or `open decision`.
-**The two that change behaviour most are D10 and D12 — decide those first.**
 
 **D1 — human may confirm directly from `proposed`.**
 Gaia allows `proposed → confirmed` because the Absolute Override must be
 reachable for statements the machine has not picked up yet. CortexIQ forces a
 walk through `testing`.
 *Recommendation:* allow it everywhere, **human-initiated only** (a UI/API
-assertion the machine cannot reach). *Status: open decision (owners: both) —
-agreeing on it makes D10 the only remaining confirmation-policy gap.*
+assertion the machine cannot reach). *Status: open decision (owners: both).*
 
 **D2 — which states may lapse.**
 CortexIQ lapses `proposed` *and* `testing` beliefs. Gaia lapses only `proposed`.
@@ -168,17 +167,12 @@ weight); the narrower rule fits person-knowledge (a `testing` claim about a
 person has Logos attention and should resolve, not silently lapse).
 *Status: agreed.*
 
-**D3 — the two `corroborated` exit edges mean different things.**
-CortexIQ's `corroborated → proposed` is refine — an earlier draft of this
-contract misread it as demotion and recommended changing it; that
-recommendation is withdrawn, the code is right. Gaia's
-`corroborated → testing` is the machine demoting a contradicted micro; Gaia's
-*refine* from `corroborated` bypasses the table (from `testing` it is in it).
-So: refine exists on both sides; the contradiction-demotion path exists **only
-in Gaia**.
-*Recommendation:* keep refine as-is everywhere. Whether CortexIQ needs a
-demotion path is subsumed by D12. *Status: agreed (refine); the demotion
-question belongs to D12, not here.*
+**D3 — the two `corroborated` exit edges.**
+`corroborated → testing` is the contradiction demotion and now exists on both
+sides. `corroborated → proposed` is CortexIQ's refine; Gaia refines from
+`corroborated` as a named exception that goes around its table. The remaining
+difference is only where refine is written down.
+*Status: agreed.*
 
 **D4 — where a revived `lapsed` may land.**
 CortexIQ revives `lapsed → proposed` only. Gaia revives `expired → testing`
@@ -197,11 +191,10 @@ refusing it forces a person to wait for a machine round after they already
 answered. *Status: open decision (owner: CortexIQ).*
 
 **D6 — `reopen` out of `rejected`.**
-Gaia has `reopen()` (human-only, reason). CortexIQ's `rejected` is fully
-terminal — which is what makes the machine's auto-reject irreversible (D12).
-*Recommendation:* add a reason-required human `reopen` to CortexIQ; that
-unchains D12 from being a one-way door. *Status: open decision (owner:
-CortexIQ; decide together with D12).*
+Both sides have a human-only reopen to `testing` that requires a reason:
+Gaia's `reopen()`, CortexIQ's `ReopenHypothesis` (dashboard and CLI). The
+machine never reopens.
+*Status: agreed (decided by Bo, 2026-12-18).*
 
 **D7 — revival budget.**
 CortexIQ bounds revival: after two automatic revivals the hypothesis becomes
@@ -231,23 +224,15 @@ active contradictions. CortexIQ: LLM evidence verdict `supports` +
 `HypothesisAutoConfirmThreshold` + `testing` + pair check.
 *Recommendation:* do not unify the numbers; unify the *guarantee*: on both
 sides `corroborated` (i) is reachable only by the machine from `testing`,
-(ii) is never presented as settled, and (iii) is the highest status a machine
-may set. What a contradiction then does to a `corroborated` belief is
-deliberately **outside** this guarantee — it is D12. (An earlier draft listed
-"demoted by a contradiction" as a shared guarantee; the code refutes that for
-CortexIQ, see D12.) *Status: agreed (as a guarantee, not as numbers).*
+(ii) is never presented as settled, (iii) is demoted, not rejected, by a
+contradiction, and (iv) is the highest status a machine may set.
+*Status: agreed (as a guarantee, not as numbers).*
 
-**D10 — confirmation rights.** ⚠ *pivotal*
-CortexIQ's `confirm_hypothesis` may be called by an agent and auto-creates a
-Fact. Gaia's Absolute Override: only a human confirms. Neither side enforces
-it technically (§2): Cognition has no auth, and CortexIQ's tool surface is
-open to the agent.
-*Recommendation:* adopt the human-only rule as the contract norm; in
-CortexIQ, an agent that "verified it itself" books `corroborated`, and the
-confirm verb becomes the human's (a user-asserted flag on the path). Note this
-changes current CortexIQ behaviour. Decide together with D12 — they are the
-two choices that actually change behaviour. *Status: open decision (owner:
-CortexIQ).*
+**D10 — confirmation rights.**
+Only a person confirms. CortexIQ has no `confirm_hypothesis` MCP tool; a person
+confirms in the dashboard or with the CLI, and an agent that verified a belief
+itself leaves it at `corroborated` and asks. The limit of this is in §2.
+*Status: agreed (decided by Bo, 2026-12-18).*
 
 **D11 — supersession.**
 Gaia books supersession explicitly: `supersede()` rejects the older
@@ -259,24 +244,15 @@ trigger for a different reason.
 *Recommendation:* add a `superseded_by_id` equivalent to CortexIQ so the
 winner is a link, not prose. *Status: open decision (owner: CortexIQ).*
 
-**D12 — may the machine take an irreversible decision?** ⚠ *pivotal*
-CortexIQ's consolidator, on contradicting evidence at/above
-`HypothesisAutoRejectThreshold`, **rejects definitively** — including from
-`corroborated` — and `rejected` has no exit today (no reopen, D6). Below the
-threshold it only records the evidence. Gaia's machine does not reject at all:
-a contradicted corroborated micro is demoted to `testing`, and every rejection
-path in use starts with a person (the reject route, a memory retraction,
-supersession on `confirm`/`correct`). `hypothesisManager.js` has a machine
-reject gate (`evaluateTransition` with `canReject`), but nothing in
-`gaia-api/src` calls it.
-*Recommendation:* the machine's irreversible decisions should be limited to
-what it can undo: reject from `proposed`/`testing` if a human reopen exists
-(needs D6), never from `corroborated` — demote to `testing` instead (mirror
-Gaia's micro rule), and keep recording sub-threshold doubt as evidence, as
-CortexIQ already does. *Status: open decision (owner: CortexIQ; decide with
-D6+D10).* This delta was added after review; an earlier draft claimed the
-demotion guarantee held on both sides, which `consolidate_hypothesis.go`
-refutes.
+**D12 — may the machine take an irreversible decision?**
+No decision of the machine is irreversible. A contradicted `corroborated`
+belief is demoted to `testing` on both sides. CortexIQ's consolidator may still
+reject a `proposed` or `testing` belief, and a person can reopen any rejection
+(D6). Gaia's machine does not reject at all: every rejection path in use starts
+with a person (the reject route, a memory retraction, supersession on
+`confirm`/`correct`). `hypothesisManager.js` has a machine reject gate
+(`evaluateTransition` with `canReject`), but nothing in `gaia-api/src` calls it.
+*Status: agreed (decided by Bo, 2026-12-18).*
 
 ## 5. Provenance pointer format
 
@@ -324,8 +300,8 @@ link table, and that schema change is part of building it.
   person's word". Gaia's answerability gate (`logos/answerable.js`) decides,
   unchanged.
 - A person's confirm in Gaia flows down as the confirm verb into CortexIQ for
-  the coupled claim, where it creates the Fact. This requires D10 (the
-  confirm verb is the human's) and D8 (the pair check at confirm time).
+  the coupled claim, where it creates the Fact. This relies on D10 (the
+  confirm verb is the human's) and needs D8 (the pair check at confirm time).
 - **Never** does the machine confirm across the bridge in either direction.
 
 ## 7. Machine-readable contract + verification
@@ -337,7 +313,7 @@ the two is wrong.
 ```json contract-v1
 {
   "contract": "hypothesis-contract",
-  "version": 2,
+  "version": 3,
   "canonical_statuses": ["proposed", "testing", "corroborated", "confirmed", "rejected", "lapsed"],
   "aliases": { "gaia": { "expired": "lapsed" } },
   "statuses": {
@@ -348,7 +324,7 @@ the two is wrong.
     "cortexiq": {
       "proposed":     ["testing", "rejected", "lapsed"],
       "testing":      ["corroborated", "confirmed", "rejected", "proposed", "lapsed"],
-      "corroborated": ["confirmed", "rejected", "proposed"],
+      "corroborated": ["confirmed", "rejected", "testing", "proposed"],
       "confirmed":    [],
       "rejected":     [],
       "lapsed":       ["proposed", "rejected"]
@@ -365,7 +341,6 @@ the two is wrong.
   "edge_diffs": [
     { "from": "proposed",     "to": "confirmed",   "only": "gaia",     "delta": "D1" },
     { "from": "testing",      "to": "lapsed",      "only": "cortexiq", "delta": "D2" },
-    { "from": "corroborated", "to": "testing",     "only": "gaia",     "delta": "D3" },
     { "from": "corroborated", "to": "proposed",    "only": "cortexiq", "delta": "D3" },
     { "from": "lapsed",       "to": "testing",     "only": "gaia",     "delta": "D4" },
     { "from": "lapsed",       "to": "confirmed",   "only": "gaia",     "delta": "D5" }
@@ -378,7 +353,11 @@ the two is wrong.
                       "async function supersede", "async function correct",
                       "a counter-hypothesis is required before confirmation"] },
       { "repo": "cortexiq", "file": "internal/brain/hypothesis.go",
-        "contains": ["can only refine from testing or corroborated"] },
+        "contains": ["can only refine from testing or corroborated",
+                      "func (b *Brain) demoteHypothesis",
+                      "func (b *Brain) ReopenHypothesis"] },
+      { "repo": "cortexiq", "file": "cmd/cli/mcp_tools_reasoning.go",
+        "contains": ["There is deliberately no confirm_hypothesis tool"] },
       { "repo": "cortexiq", "file": "internal/brain/consolidate_hypothesis.go",
         "contains": ["HypothesisAutoRejectThreshold"] },
       { "repo": "cortexiq", "file": "internal/models/models.go",
@@ -437,3 +416,6 @@ A second review of v2 corrected three more: `supersede()` is started by a
 person, not by consolidation, and Gaia's machine has no reject path in use;
 `external_key` exists on episodes only, so the bridge needs a schema change; and
 Gaia's refine goes around the table only from `corroborated`.
+
+Version 3 (2026-12-18) records Bo's decisions on D6, D10 and D12 and follows the
+CortexIQ code that implements them.
