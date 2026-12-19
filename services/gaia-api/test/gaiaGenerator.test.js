@@ -354,7 +354,7 @@ test('a turn that reaches the computer gets ten tool rounds, another turn three'
     let n = 0;
     const fetchImpl = async (url, options) => {
       const delta = JSON.parse(options.body).tools
-        ? { tool_calls: [{ index: 0, id: 'c', function: { name, arguments: '{}' } }] }
+        ? { tool_calls: [{ index: 0, id: 'c', function: { name, arguments: JSON.stringify({ n }) } }] }
         : { content: 'Done looking.' };
       return { ok: true, body: sseBody([`data: ${JSON.stringify({ choices: [{ delta }] })}\n\n`, 'data: [DONE]\n\n']) };
     };
@@ -369,6 +369,34 @@ test('a turn that reaches the computer gets ten tool rounds, another turn three'
     assert.deepEqual(deltas, ['Done looking.']);
     assert.equal(n, expected, name);
   }
+});
+
+test('a lookup asked twice runs once, unless something was changed in between', async () => {
+  const look = { name: 'desktop', arguments: '{"skill":"file-read","input":{"path":"c:/a"}}' };
+  const write = { name: 'desktop', arguments: '{"skill":"file-write","input":{"path":"c:/a"}}' };
+  const script = [look, look, write, look];
+  const lines = [];
+  const ran = [];
+  const bodies = [];
+  const fetchImpl = async (url, options) => {
+    bodies.push(JSON.parse(options.body));
+    const call = script[bodies.length - 1];
+    const message = call ? { content: '', tool_calls: [{ id: `c${bodies.length}`, function: call }] } : { content: 'ok' };
+    return { ok: true, json: async () => ({ choices: [{ message }] }) };
+  };
+  const generator = createGaiaGenerator({
+    baseUrl: 'http://test', model: 'test', fetchImpl, logger: (line) => lines.push(line),
+    tools: REMEMBER_TOOL, maxToolRounds: 6,
+    onToolCall: async (name, args) => { ran.push(args.skill); return 'result'; },
+  });
+
+  assert.equal(await generator.generate([{ role: 'user', content: 'x' }]), 'ok');
+  assert.deepEqual(ran, ['file-read', 'file-write', 'file-read']);
+  assert.match(bodies[2].messages.at(-1).content, /already made exactly this call/);
+  assert.equal(lines.filter((line) => JSON.parse(line).kind === 'tool.repeated').length, 1);
+  // Two rounds before the limit of six the model is told, once.
+  assert.match(bodies[4].messages.at(-1).content, /2 rounds of actions are left/);
+  assert.equal(bodies[4].messages.filter((m) => /rounds of actions are left/.test(m.content || '')).length, 1);
 });
 
 test('stream() runs the tool loop and streams only the final answer', async () => {

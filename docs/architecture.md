@@ -163,7 +163,9 @@ single inference call, bounded by `maxToolRounds`
 `DESKTOP_MAX_TOOL_ROUNDS = 10` on a turn that reaches the person's computer). These
 are *rounds*, and every call inside a round runs — so the bound is not a number of
 tool calls. A model that asks for more gets one last request without tools and
-answers with what it has (`tool.exhausted` in the log). The real tool names:
+answers with what it has (`tool.exhausted` in the log). On the longer limit, two rounds before it
+the model is told, and a lookup it repeats with the same input is not run again
+unless something else ran in between (`tool.repeated`). The real tool names:
 
 | Tool | Where | Gated by |
 | --- | --- | --- |

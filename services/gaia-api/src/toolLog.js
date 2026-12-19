@@ -138,4 +138,20 @@ function logToolRoundsExhausted(entry = {}, sink = (line) => console.log(line)) 
   return record;
 }
 
-module.exports = { logToolCall, logToolUnavailable, logToolRoundsExhausted, classifyToolResult, EMPTY_TEXTS, FAILED_TEXTS };
+/** A lookup the model asked for twice in one reply; it was not run again. */
+function logToolRepeated(entry = {}, sink = (line) => console.log(line)) {
+  const record = {
+    kind: 'tool.repeated',
+    timestamp: entry.timestamp || new Date().toISOString(),
+    tool: entry.tool || null,
+    round: Number.isFinite(entry.round) ? entry.round : null,
+    conversationId: entry.conversationId || null,
+  };
+  const write = typeof sink === 'function' ? sink : (line) => console.log(line);
+  try {
+    write(JSON.stringify(record));
+  } catch (_) { /* observability never breaks a turn */ }
+  return record;
+}
+
+module.exports = { logToolCall, logToolUnavailable, logToolRoundsExhausted, logToolRepeated, classifyToolResult, EMPTY_TEXTS, FAILED_TEXTS };

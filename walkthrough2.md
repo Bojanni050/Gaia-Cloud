@@ -573,3 +573,10 @@ Deployment: push naar main deployt gaia-api.
 - Conclusions: Op de grens voert de server niets meer uit, zegt dat tegen het model en vraagt nog een keer zonder tools. Beurten met `desktop` of `mcp_*` krijgen tien rondes, andere houden er drie.
 - Actions: `services/gaia-api/src/generation/gaiaGenerator.js`, `services/gaia-api/src/toolLog.js` (`tool.exhausted`), `services/gaia-api/test/gaiaGenerator.test.js`, `docs/architecture.md`, `docs/desktop-capability.md`. Validated: gaia-api 1922/1922, verify-architecture ok.
 - Deployment: push naar main herbouwt de containers.
+
+## 2026-12-19 (Herhaaldetectie en waarschuwing voor de toolrondegrens)
+
+- Findings: Een model dat cirkelt verbruikte rondes aan dezelfde opvraging, en hoorde pas op de grens dat het op was.
+- Conclusions: Alleen opvragingen (geheugen, web, terugkijken, bestand lezen/zoeken) worden ontdubbeld; elke andere aanroep wist dat geheugen, want die kan iets veranderd hebben. MCP-tools tellen als onbekend en worden niet ontdubbeld. Bij de ruime limiet krijgt het model twee rondes voor de grens een waarschuwing; bij 3 niet, die zou al na de eerste ronde komen. Plafonds blijven 10 en 3.
+- Actions: `services/gaia-api/src/generation/gaiaGenerator.js`, `services/gaia-api/src/toolLog.js` (`tool.repeated`), `services/gaia-api/test/gaiaGenerator.test.js`, `docs/architecture.md`. Validated: gaia-api 1923/1923, verify-architecture ok.
+- Deployment: push naar main herbouwt de containers.

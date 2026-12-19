@@ -36,7 +36,7 @@
 
 const { duringToolCall } = require('./toolActivity');
 const { logLlmCall } = require('../logos/llmCallLog');
-const { logToolCall, logToolUnavailable, logToolRoundsExhausted } = require('../toolLog');
+const { logToolCall, logToolUnavailable, logToolRoundsExhausted, logToolRepeated } = require('../toolLog');
 const { logSkillGap } = require('../skillGap');
 const { identityHeadersFor } = require('../providerHeaders');
 
@@ -45,6 +45,8 @@ const DEFAULT_MAX_TOOL_ROUNDS = 3;
 // Work on the person's computer chains: look up, search, read, then answer. It gets more room.
 const DESKTOP_MAX_TOOL_ROUNDS = 10;
 // What the model reads for a call past the limit, so it answers instead of the turn failing.
+const TOOL_REPEAT_TEXT = 'Not run again: you already made exactly this call in this reply and its result is above. Use that, try something different, or answer.';
+const TOOL_WARNING_TEXT = '(Note: 2 rounds of actions are left for this reply. Do what matters most, then answer with what you have.)';
 const TOOL_LIMIT_TEXT = 'Not done: the limit of actions for this reply is reached. Answer now with what you already have, and say plainly what you could not check.';
 
 /**
@@ -332,7 +334,7 @@ function createGaiaGenerator(options = {}) {
    * record only — they never reach the wire (see ../toolLog.js for why that
    * record exists at all).
    */
-  async function appendToolRound(messages, assistantContent, calls, dispatch = onToolCall, round = null, conversationId = null, record = true) {
+  async function appendToolRound(messages, assistantContent, calls, dispatch = onToolCall, round = null, conversationId = null, record = true, seen = null) {
     const assistantMessage = {
       role: 'assistant',
       content: assistantContent || null,
@@ -351,6 +353,14 @@ function createGaiaGenerator(options = {}) {
       // desktop tool the requested skill lives in the arguments, and the result
       // sentence alone cannot say which ability was missing.
       const args = parseToolArguments(call.arguments);
+      const key = seen ? lookupKey(call.name, args) : null;
+      if (key && seen.has(key)) {
+        if (typeof logger === 'function') logToolRepeated({ tool: call.name, round, conversationId }, logger);
+        toolMessages.push({ role: 'tool', tool_call_id: call.id, content: TOOL_REPEAT_TEXT });
+        continue;
+      }
+      // Anything that is not a lookup may have changed what a lookup would find.
+      if (seen && !key) seen.clear();
       try {
         const run = () => dispatch(call.name, args);
         resultText = String((await (record ? duringToolCall(call.name, args, run) : run())) || 'Done.');
@@ -374,6 +384,7 @@ function createGaiaGenerator(options = {}) {
         // broken tool is not a missing skill.
         logSkillGap({ tool: call.name, input: args, resultText, round, conversationId }, logger);
       }
+      if (key && ok) seen.add(key);
       toolMessages.push({ role: 'tool', tool_call_id: call.id, content: resultText });
     }
     return [...messages, assistantMessage, ...toolMessages];
@@ -402,6 +413,7 @@ function createGaiaGenerator(options = {}) {
     const maxToolRounds = fixedRounds ?? (onComputer ? DESKTOP_MAX_TOOL_ROUNDS : DEFAULT_MAX_TOOL_ROUNDS);
     let toolRounds = 0;
     let fallbackUsed = false;
+    const seen = new Set(); // lookups already made for this reply
 
     for (;;) {
       // A reasoning model may emit draft text before it emits a tool call.
@@ -463,7 +475,11 @@ function createGaiaGenerator(options = {}) {
         continue;
       }
       toolRounds += 1;
-      current = await appendToolRound(current, result.content, calls, dispatch, toolRounds, mode.sessionId || null);
+      current = await appendToolRound(current, result.content, calls, dispatch, toolRounds, mode.sessionId || null, true, seen);
+      if (maxToolRounds > DEFAULT_MAX_TOOL_ROUNDS && maxToolRounds - toolRounds === 2) {
+        const last = current[current.length - 1];
+        current[current.length - 1] = { ...last, content: `${last.content}\n\n${TOOL_WARNING_TEXT}` };
+      }
     }
   }
 
@@ -478,6 +494,20 @@ function createGaiaGenerator(options = {}) {
       runToolLoop(messages, { stream: true, signal, onDelta, tools: callTools, onToolCall: callOnToolCall, sessionId }),
     toolNames,
   };
+}
+
+/**
+ * The identity of a call that only looks something up, or null for any call that may change
+ * something (or that we cannot know about, like a person's MCP tool).
+ */
+function lookupKey(name, args) {
+  const reads = ['search_memory', 'web_search', 'read_back'].includes(name)
+    || (name === 'desktop' && ['file-read', 'file-search'].includes(args && args.skill));
+  if (!reads) return null;
+  const sorted = (value) => (value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])]))
+    : value);
+  return `${name}:${JSON.stringify(sorted(args))}`;
 }
 
 /** @param {string} frame */
