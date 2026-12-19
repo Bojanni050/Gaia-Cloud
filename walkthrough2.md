@@ -566,3 +566,10 @@ Deployment: push naar main deployt gaia-api.
 - Findings: De consolidator verwierp bij tegenspraak ook een `corroborated` hypothese, zonder weg terug, en een agent kon via `confirm_hypothesis` zelf een feit maken.
 - Conclusions: Besluit van Bo op D12, D6 en D10 van het hypothesecontract: de machine neemt geen onomkeerbaar besluit en bevestigen is aan een mens. CLI en REST kunnen nog bevestigen, dus geen harde grens.
 - Actions: CortexIQ: demotie naar `testing`, `ReopenHypothesis` (dashboard en CLI), MCP-tool `confirm_hypothesis` en prompts verwijderd, README, `.env.example`, integratietest; contract v3 in beide repo's; validated (`go test ./...` met testdatabase groen, verifier 23/23; dashboardknop niet in een browser bekeken).
+
+## 2026-12-19 (Toolrondes op: antwoorden in plaats van falen)
+
+- Findings: Desktopbeurten eindigden in 'Er ging hier iets mis'. Geheugen, MCP en computer deelden drie rondes; vroeg het model daarna nog een tool zonder tekst, dan gooide de generator `tool_rounds`, zonder logregel. In het serverlog: drie rondes, nog een modelaanroep, einde beurt.
+- Conclusions: Op de grens voert de server niets meer uit, zegt dat tegen het model en vraagt nog een keer zonder tools. Beurten met `desktop` of `mcp_*` krijgen tien rondes, andere houden er drie.
+- Actions: `services/gaia-api/src/generation/gaiaGenerator.js`, `services/gaia-api/src/toolLog.js` (`tool.exhausted`), `services/gaia-api/test/gaiaGenerator.test.js`, `docs/architecture.md`, `docs/desktop-capability.md`. Validated: gaia-api 1922/1922, verify-architecture ok.
+- Deployment: push naar main herbouwt de containers.

@@ -159,9 +159,11 @@ code in production, not a design decision.
 
 **Tools inside the one inference call.** The generator may call tools within the
 single inference call, bounded by `maxToolRounds`
-(`generation/gaiaGenerator.js`, `DEFAULT_MAX_TOOL_ROUNDS = 3`). That is three
-*rounds*, and every call inside a round runs — so the bound is not "three tool
-calls". The real tool names:
+(`generation/gaiaGenerator.js`, `DEFAULT_MAX_TOOL_ROUNDS = 3`, and
+`DESKTOP_MAX_TOOL_ROUNDS = 10` on a turn that reaches the person's computer). These
+are *rounds*, and every call inside a round runs — so the bound is not a number of
+tool calls. A model that asks for more gets one last request without tools and
+answers with what it has (`tool.exhausted` in the log). The real tool names:
 
 | Tool | Where | Gated by |
 | --- | --- | --- |

@@ -320,19 +320,55 @@ test('generate() records that a turn was retried without tools at all', async ()
   assert.equal(records[0].conversationId, 'conv-7');
 });
 
-test('generate() stops after maxToolRounds and returns the last text', async () => {
+test('generate() asks once more without tools when the rounds are spent', async () => {
   let n = 0;
-  const fetchImpl = async () => ({
-    ok: true,
-    json: async () => ({ choices: [{ message: { content: '', tool_calls: [{ id: `c${n}`, function: { name: 'remember', arguments: '{}' } }] } }] }),
-  });
+  const lines = [];
+  const bodies = [];
+  const fetchImpl = async (url, options) => {
+    const body = JSON.parse(options.body);
+    bodies.push(body);
+    const message = body.tools
+      ? { content: '', tool_calls: [{ id: `c${bodies.length}`, function: { name: 'remember', arguments: '{}' } }] }
+      : { content: 'This is what I have.' };
+    return { ok: true, json: async () => ({ choices: [{ message }] }) };
+  };
   const generator = createGaiaGenerator({
     baseUrl: 'http://test', model: 'test', fetchImpl,
+    logger: (line) => lines.push(line),
     tools: REMEMBER_TOOL, onToolCall: async () => { n += 1; return 'Kept.'; }, maxToolRounds: 2,
   });
 
-  await assert.rejects(() => generator.generate([{ role: 'user', content: 'x' }]), /exhausted tool rounds/);
-  assert.equal(n, 2); // two rounds of execution, then the budget is spent
+  assert.equal(await generator.generate([{ role: 'user', content: 'x' }]), 'This is what I have.');
+  assert.equal(n, 2); // the call past the limit never ran
+  assert.equal(bodies.at(-1).tools, undefined);
+  assert.match(bodies.at(-1).messages.at(-1).content, /limit of actions/);
+  const records = lines.map((line) => JSON.parse(line));
+  assert.equal(records.filter((record) => record.kind === 'tool.call').length, 2);
+  const spent = records.find((record) => record.kind === 'tool.exhausted');
+  assert.equal(spent.rounds, 2);
+  assert.deepEqual(spent.tools, ['remember']);
+});
+
+test('a turn that reaches the computer gets ten tool rounds, another turn three', async () => {
+  for (const [name, expected] of [['desktop', 10], ['mcp_x_search', 10], ['read_back', 3]]) {
+    let n = 0;
+    const fetchImpl = async (url, options) => {
+      const delta = JSON.parse(options.body).tools
+        ? { tool_calls: [{ index: 0, id: 'c', function: { name, arguments: '{}' } }] }
+        : { content: 'Done looking.' };
+      return { ok: true, body: sseBody([`data: ${JSON.stringify({ choices: [{ delta }] })}\n\n`, 'data: [DONE]\n\n']) };
+    };
+    const generator = createGaiaGenerator({ baseUrl: 'http://test', model: 'test', fetchImpl });
+    const deltas = [];
+    const result = await generator.stream([{ role: 'user', content: 'x' }], {
+      onDelta: (chunk) => deltas.push(chunk),
+      tools: [{ type: 'function', function: { name, parameters: { type: 'object', properties: {} } } }],
+      onToolCall: async () => { n += 1; return 'ok'; },
+    });
+    assert.equal(result, 'Done looking.');
+    assert.deepEqual(deltas, ['Done looking.']);
+    assert.equal(n, expected, name);
+  }
 });
 
 test('stream() runs the tool loop and streams only the final answer', async () => {

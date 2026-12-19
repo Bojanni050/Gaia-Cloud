@@ -36,12 +36,16 @@
 
 const { duringToolCall } = require('./toolActivity');
 const { logLlmCall } = require('../logos/llmCallLog');
-const { logToolCall, logToolUnavailable } = require('../toolLog');
+const { logToolCall, logToolUnavailable, logToolRoundsExhausted } = require('../toolLog');
 const { logSkillGap } = require('../skillGap');
 const { identityHeadersFor } = require('../providerHeaders');
 
 const DEFAULT_TIMEOUT_MS = 60000;
 const DEFAULT_MAX_TOOL_ROUNDS = 3;
+// Work on the person's computer chains: look up, search, read, then answer. It gets more room.
+const DESKTOP_MAX_TOOL_ROUNDS = 10;
+// What the model reads for a call past the limit, so it answers instead of the turn failing.
+const TOOL_LIMIT_TEXT = 'Not done: the limit of actions for this reply is reached. Answer now with what you already have, and say plainly what you could not check.';
 
 /**
  * Typed generation error — internal only, never reaches the client
@@ -164,9 +168,9 @@ function createGaiaGenerator(options = {}) {
   const logger = options.logger;
   const tools = Array.isArray(options.tools) && options.tools.length > 0 ? options.tools : null;
   const onToolCall = typeof options.onToolCall === 'function' ? options.onToolCall : null;
-  const maxToolRounds = Number.isInteger(options.maxToolRounds) && options.maxToolRounds >= 0
+  const fixedRounds = Number.isInteger(options.maxToolRounds) && options.maxToolRounds >= 0
     ? options.maxToolRounds
-    : DEFAULT_MAX_TOOL_ROUNDS;
+    : null;
   const toolsAvailable = Boolean(tools && onToolCall);
 
   const logCall = (ok, errorMessage, latencyMs, purpose) => {
@@ -328,7 +332,7 @@ function createGaiaGenerator(options = {}) {
    * record only — they never reach the wire (see ../toolLog.js for why that
    * record exists at all).
    */
-  async function appendToolRound(messages, assistantContent, calls, dispatch = onToolCall, round = null, conversationId = null) {
+  async function appendToolRound(messages, assistantContent, calls, dispatch = onToolCall, round = null, conversationId = null, record = true) {
     const assistantMessage = {
       role: 'assistant',
       content: assistantContent || null,
@@ -348,13 +352,14 @@ function createGaiaGenerator(options = {}) {
       // sentence alone cannot say which ability was missing.
       const args = parseToolArguments(call.arguments);
       try {
-        resultText = String((await duringToolCall(call.name, args, () => dispatch(call.name, args))) || 'Done.');
+        const run = () => dispatch(call.name, args);
+        resultText = String((await (record ? duringToolCall(call.name, args, run) : run())) || 'Done.');
       } catch (error) {
         ok = false;
         resultText = 'That could not be done.';
         console.warn(`[gaia:native] tool ${call.name} failed: ${error.message}`);
       }
-      if (typeof logger === 'function') {
+      if (record && typeof logger === 'function') {
         logToolCall({
           tool: call.name,
           resultText,
@@ -375,7 +380,8 @@ function createGaiaGenerator(options = {}) {
   }
 
   /**
-   * Run generation, looping through at most `maxToolRounds` tool calls. A
+   * Run generation, looping through at most `maxToolRounds` tool rounds. A
+   * model that asks for more gets one last request without tools. A
    * provider that rejects `tools` outright (4xx) is retried once without
    * them, so an unsupported endpoint degrades instead of failing the turn.
    * Always resolves with the final plain text.
@@ -392,6 +398,8 @@ function createGaiaGenerator(options = {}) {
       ? onToolCall
       : (name, args) => (extraNames.has(name) ? mode.onToolCall(name, args) : (onToolCall ? onToolCall(name, args) : 'Unknown action.'));
     let withTools = extraTools.length > 0 || toolsAvailable;
+    const onComputer = [...extraNames].some((name) => name === 'desktop' || name.startsWith('mcp_'));
+    const maxToolRounds = fixedRounds ?? (onComputer ? DESKTOP_MAX_TOOL_ROUNDS : DEFAULT_MAX_TOOL_ROUNDS);
     let toolRounds = 0;
     let fallbackUsed = false;
 
@@ -445,8 +453,14 @@ function createGaiaGenerator(options = {}) {
         return result.content;
       }
       if (toolRounds >= maxToolRounds) {
-        if (result.content) return result.content;
-        throw new GenerationError('native generator exhausted tool rounds', { retryable: false, code: 'tool_rounds' });
+        // Out of rounds: nothing more runs. Tell the model so and ask once more without tools.
+        if (typeof logger === 'function') {
+          logToolRoundsExhausted({ rounds: toolRounds, tools: calls.map((call) => call.name), conversationId: mode.sessionId || null }, logger);
+        }
+        current = await appendToolRound(current, result.content, calls, () => TOOL_LIMIT_TEXT, null, null, false);
+        withTools = false;
+        fallbackUsed = true;
+        continue;
       }
       toolRounds += 1;
       current = await appendToolRound(current, result.content, calls, dispatch, toolRounds, mode.sessionId || null);

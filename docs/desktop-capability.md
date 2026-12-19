@@ -160,8 +160,9 @@ expire immediately.
 ## Known limits
 
 - Streamed turns only: the non-streaming JSON path has no channel for a prompt.
-- Tool rounds per generation are bounded (`maxToolRounds`, default 3), so one
-  turn can chain at most three desktop calls.
+- Tool rounds per generation are bounded: ten on a turn with a connected computer,
+  shared with memory and MCP lookups. Past that, nothing more runs and Gaia answers
+  with what she has.
 - The server cannot verify that the client really asked the person; the
   `not_approved` gate and the audit lines (`desktop.action`: id, skill, policy,
   status, ms — never content) are the server's evidence.

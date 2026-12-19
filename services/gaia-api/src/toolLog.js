@@ -122,4 +122,20 @@ function logToolUnavailable(entry = {}, sink = (line) => console.log(line)) {
   return record;
 }
 
-module.exports = { logToolCall, logToolUnavailable, classifyToolResult, EMPTY_TEXTS, FAILED_TEXTS };
+/** A reply that wanted more tool rounds than it may have. Names only, never arguments. */
+function logToolRoundsExhausted(entry = {}, sink = (line) => console.log(line)) {
+  const record = {
+    kind: 'tool.exhausted',
+    timestamp: entry.timestamp || new Date().toISOString(),
+    rounds: Number.isFinite(entry.rounds) ? entry.rounds : null,
+    tools: Array.isArray(entry.tools) ? entry.tools : [],
+    conversationId: entry.conversationId || null,
+  };
+  const write = typeof sink === 'function' ? sink : (line) => console.log(line);
+  try {
+    write(JSON.stringify(record));
+  } catch (_) { /* observability never breaks a turn */ }
+  return record;
+}
+
+module.exports = { logToolCall, logToolUnavailable, logToolRoundsExhausted, classifyToolResult, EMPTY_TEXTS, FAILED_TEXTS };
