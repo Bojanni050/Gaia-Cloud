@@ -624,3 +624,9 @@ Deployment: push naar main deployt gaia-api.
 - Findings: Uitgesproken lijstnummers ("13,") klonken als iets vreemds vóór het punt.
 - Conclusions: Nummers weglaten in de gesproken tekst; op het scherm blijven ze.
 - Actions: `services/gaia-api/src/speech/speakable.js`, `test/speakable.test.js`. Validated: 1931/1931; niet beluisterd.
+
+## 2026-12-23 (Normalizer op de stem)
+
+- Findings: Voxtral zakt binnen één request weg (gemeten -20 tot -34 dB in 40 s); gelijktrekken per deel kan dat niet herstellen.
+- Conclusions: Meeregelen op de stroom zelf, per deel opnieuw beginnend, richting het niveau van de eerste 3 s; hooguit +14 dB, stiltes tellen niet mee. Uit te zetten met `GAIA_TTS_NORMALIZE=off`.
+- Actions: `services/gaia-api/src/speech/normalize.js` (nieuw), `speech/mistralTts.js`, `test/normalize.test.js` (nieuw), `.env.example`, `docs/architecture.md`. Validated: 1934/1934, verify-architecture ok, op een echte opname gemeten; niet beluisterd in de app.

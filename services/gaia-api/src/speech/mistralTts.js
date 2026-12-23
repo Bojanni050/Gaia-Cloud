@@ -90,6 +90,7 @@
 
 const { sseData, parseStreamPayload } = require('./sse');
 const { flag } = require('../flags');
+const { createNormalizer, normalized } = require('./normalize');
 
 const DEFAULT_TIMEOUT_MS = 30000;
 const DEFAULT_STREAM_TIMEOUT_MS = 120000;
@@ -212,6 +213,9 @@ function createMistralTts(options = {}) {
   // (−16.6 dB over 36 s on 2026-11-16, −17 dB over 98 s on 2026-12-16). The
   // fade is intermittent. `GAIA_TTS_SEGMENT=off` gives one request per reply.
   // Level matching only has something to do while this is on.
+  const normalize = options.normalize !== undefined
+    ? Boolean(options.normalize)
+    : flag(options.env || process.env, 'GAIA_TTS_NORMALIZE', { default: true });
   const segment = options.segment !== undefined
     ? Boolean(options.segment)
     : flag(options.env || process.env, 'GAIA_TTS_SEGMENT', { default: true });
@@ -461,6 +465,7 @@ function createMistralTts(options = {}) {
       // request, and the paths below that only exist for a second segment
       // (the pause, the prefetch, the level match) never run.
       const segments = segment ? splitForSynthesis(text) : (String(text ?? '').trim() ? [text] : []);
+      const normalizer = normalize ? createNormalizer() : null;
       const start = (index) => (index < segments.length
         ? bufferSegment(streamSegment(segments[index], controller.signal, voiceId,
             onRaw && ((bytes) => onRaw(index, bytes))))
@@ -475,13 +480,15 @@ function createMistralTts(options = {}) {
         // A paragraph break is a pause the speaker takes; two requests back to
         // back would put her next word on the last syllable of the one before.
         if (index > 0) yield segmentGap();
+        // Levelled in playing order: the next segment is already being fetched, but not yet read.
+        const spokenNow = normalizer ? normalized(current, normalizer) : current;
         const trimmer = createPcmTrimmer();
         const meter = createPcmMeter();
         if (index === 0 || !levelMatch || referenceRms === null) {
           // Streamed as it arrives: the first segment must start speaking
           // before the provider has finished it, and every later one has
           // nothing to be matched against.
-          for await (const chunk of current) {
+          for await (const chunk of spokenNow) {
             const trimmed = trimmer.push(chunk);
             if (trimmed.length === 0) continue;
             meter.push(trimmed);
@@ -501,7 +508,7 @@ function createMistralTts(options = {}) {
           // finished playing, which is its turn anyway. One constant gain over
           // the whole segment — never a per-chunk one, which would pump.
           const spoken = [];
-          for await (const chunk of current) {
+          for await (const chunk of spokenNow) {
             const trimmed = trimmer.push(chunk);
             if (trimmed.length > 0) spoken.push(trimmed);
           }
