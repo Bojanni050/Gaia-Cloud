@@ -583,7 +583,7 @@ its own input field (`docs/advice.md` C3).
 
 | Mount | Routes |
 | --- | --- |
-| inline | `GET /health`, `GET /`, `GET /soul`, `POST /conversation/turn` (JSON or SSE), `GET /speech/info`, `GET /speech/stt-info`, `POST /speech`, `POST /speech/stream`, `POST /speech/transcribe` |
+| inline | `GET /health`, `GET /`, `GET /soul`, `POST /conversation/turn` (JSON or SSE), `GET /speech/info`, `GET /speech/stt-info`, `POST /speech`, `POST /speech/stream`, `GET /speech/raw/:id`, `POST /speech/transcribe` |
 | `/library` | `POST /files`, `GET /files`, `GET /files/:id`, `DELETE /files/:id` |
 | `/conversations` | `GET /`, `GET /events` (SSE), `GET /search?q=`, `GET /:id`, `GET /:id/export/:format`, `DELETE /:id` |
 | `/cognition` | `GET /hypotheses`, `POST /hypotheses/:id/{test,reject,reopen,correct,answer,confirm}` |

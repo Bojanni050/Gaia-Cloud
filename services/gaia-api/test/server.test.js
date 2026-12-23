@@ -731,6 +731,45 @@ test('POST /speech/stream writes each PCM chunk out as it arrives — real strea
   );
 });
 
+test('GET /speech/raw/:id hands back the provider audio of a dumped reply, untouched and once', async () => {
+  const raw = Buffer.alloc(4000 * 4);
+  for (let i = 0; i < 4000; i += 1) raw.writeFloatLE(i % 2 ? 0.5 : -0.5, i * 4);
+  const sse = async () => ({
+    ok: true,
+    body: new ReadableStream({
+      start(controller) {
+        const event = { type: 'speech.audio.delta', audio_data: raw.toString('base64') };
+        controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\ndata: {"type":"speech.audio.done"}\n\n`));
+        controller.close();
+      },
+    }),
+  });
+
+  await withMockedFetch(sse, async (originalFetch) => {
+    const storePath = writeTtsProviderConfig({
+      provider: 'mistral', baseUrl: TTS_BASE, apiKey: 'mistral-key', model: 'voxtral-mini-tts-2603',
+    });
+    const app = createApp(baseEnv({ GAIA_PROVIDER_CONFIG_PATH: storePath }));
+    await withServer(app, async (port) => {
+      const base = `http://127.0.0.1:${port}/speech`;
+      const auth = { headers: { Authorization: `Bearer ${TOKEN}` } };
+      const spoken = await originalFetch(`${base}/stream`, streamRequest(port, { text: 'Ja.' }, {
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${TOKEN}`, 'x-gaia-speech-raw': 'reply-1' },
+      }));
+      await spoken.arrayBuffer();
+
+      assert.equal((await originalFetch(`${base}/raw/reply-1`)).status, 401);
+      assert.equal((await originalFetch(`${base}/raw/other`, auth)).status, 404);
+      const res = await originalFetch(`${base}/raw/reply-1`, auth);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('x-gaia-raw-format'), 'f32le');
+      assert.equal(res.headers.get('x-gaia-segments'), String(raw.length));
+      assert.deepEqual(Buffer.from(await res.arrayBuffer()), raw);
+      assert.equal((await originalFetch(`${base}/raw/reply-1`, auth)).status, 404);
+    });
+  });
+});
+
 test('POST /speech/stream requires auth, same boundary as POST /speech', async () => {
   await withMockedFetch(mockFetch(), async (originalFetch) => {
     const app = createApp(baseEnv({ GAIA_TTS_BASE_URL: TTS_BASE, GAIA_TTS_MODEL: 'mimo-v2.5-tts' }));

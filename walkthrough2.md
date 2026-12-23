@@ -600,3 +600,9 @@ Deployment: push naar main deployt gaia-api.
 - Findings: De `source`-opname van de desktop is al door de server bewerkt (float32 naar PCM16, stiltes getrimd, niveau gelijkgetrokken, pauzes ertussen), dus niet wat Mistral stuurt.
 - Conclusions: Een los script in plaats van een dump op de server: geen extra opslag van audio in productie.
 - Actions: `services/gaia-api/scripts/dump-mistral-tts.js` (nieuw). Validated: tegen een nagebootste server, bytes identiek; niet tegen Mistral zelf.
+
+## 2026-12-23 (Ruwe providerstem mee in de desktop-dump)
+
+- Findings: Een los script en de desktop-dump naast elkaar was twee keer werk, en het script gaf een andere synthese dan wat Gaia had uitgesproken.
+- Conclusions: De server bewaart op verzoek (`x-gaia-speech-raw`) de onbewerkte audio van precies die aanvraag: één antwoord, in het geheugen, weg na ophalen. Alleen Mistral meldt ruwe audio.
+- Actions: `services/gaia-api/src/server.js` (`GET /speech/raw/:id`), `src/speech/mistralTts.js`, `test/server.test.js`, `docs/architecture.md`; `scripts/dump-mistral-tts.js` verwijderd. Validated: gaia-api 1928/1928, verify-architecture ok; niet live.

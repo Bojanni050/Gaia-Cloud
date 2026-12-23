@@ -344,7 +344,7 @@ function createMistralTts(options = {}) {
    * One provider request for one segment, yielded as it arrives. No ceiling
    * of its own: the caller owns the signal that covers the whole reply.
    */
-  async function* streamSegment(segment, signal, voiceId) {
+  async function* streamSegment(segment, signal, voiceId, onRaw) {
     const body = {
       model,
       input: segment,
@@ -388,7 +388,9 @@ function createMistralTts(options = {}) {
           if (firstSilentType === null) firstSilentType = typeof event.type === 'string' ? event.type.slice(0, 40) : 'untyped';
           continue;
         }
-        const chunk = pcm.push(Buffer.from(encoded, 'base64'));
+        const raw = Buffer.from(encoded, 'base64');
+        if (onRaw) onRaw(raw);
+        const chunk = pcm.push(raw);
         if (chunk.length === 0) continue;
         audioEvents += 1;
         yield chunk;
@@ -441,7 +443,7 @@ function createMistralTts(options = {}) {
    * @param {{ signal?: AbortSignal, voiceId?: string }} [options]
    * @returns {AsyncGenerator<Buffer, void, void>}
    */
-  async function* stream(text, { signal, voiceId } = {}) {
+  async function* stream(text, { signal, voiceId, onRaw } = {}) {
     // The caller's signal and the timeout cover the *whole* reply, not just
     // one request: a listener that goes away mid-reply must stop the
     // provider from synthesizing the sentences nobody will hear.
@@ -460,7 +462,8 @@ function createMistralTts(options = {}) {
       // (the pause, the prefetch, the level match) never run.
       const segments = segment ? splitForSynthesis(text) : (String(text ?? '').trim() ? [text] : []);
       const start = (index) => (index < segments.length
-        ? bufferSegment(streamSegment(segments[index], controller.signal, voiceId))
+        ? bufferSegment(streamSegment(segments[index], controller.signal, voiceId,
+            onRaw && ((bytes) => onRaw(index, bytes))))
         : null);
       let current = start(0);
       let next = start(1);

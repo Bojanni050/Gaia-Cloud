@@ -1222,6 +1222,22 @@ function createApp(env = process.env) {
   // with the whole clip in one write and its own content type: same request
   // body, same auth, one sound, just no earlier first byte. A client can
   // therefore always ask this route, whatever voice is behind it.
+  // Diagnosis only, on request (the desktop's speech dump): the provider's audio of the last such
+  // reply, exactly as it arrived, before conversion, trimming or level matching. One reply, in
+  // memory, gone once fetched. Only a provider that reports raw audio (Mistral) fills it.
+  let rawSpeech = null;
+
+  app.get('/speech/raw/:id', auth, (req, res) => {
+    const held = rawSpeech && rawSpeech.id === req.params.id ? rawSpeech.segments.filter(Boolean) : [];
+    if (held.length === 0) return res.status(404).json({ error: 'no raw audio for that reply' });
+    rawSpeech = null;
+    const segments = held.map((parts) => Buffer.concat(parts));
+    res.set('Cache-Control', 'no-store');
+    res.set('X-Gaia-Raw-Format', 'f32le');
+    res.set('X-Gaia-Segments', segments.map((segment) => segment.length).join(','));
+    res.type('application/octet-stream').send(Buffer.concat(segments));
+  });
+
   app.post('/speech/stream', auth, async (req, res) => {
     const prepared = prepareSpeech(req.body, 'stream');
     if (prepared.error) return res.status(prepared.error.status).json({ error: prepared.error.message });
@@ -1245,10 +1261,19 @@ function createApp(env = process.env) {
     const hangUp = () => abort.abort();
     res.on('close', hangUp);
 
+    const rawId = req.get('x-gaia-speech-raw');
+    let onRaw;
+    if (rawId && /^[\w-]{1,64}$/.test(rawId)) {
+      const capture = { id: rawId, segments: [] };
+      rawSpeech = capture;
+      // Segments are synthesized ahead of one another, so each keeps its own list.
+      onRaw = (index, raw) => (capture.segments[index] ||= []).push(raw);
+    }
+
     let firstChunkMs = null;
     let bytes = 0;
     try {
-      for await (const chunk of effectiveTts.stream(text, { signal: abort.signal })) {
+      for await (const chunk of effectiveTts.stream(text, { signal: abort.signal, onRaw })) {
         if (res.destroyed || res.writableEnded) break;
         if (firstChunkMs === null) {
           // Headers are only committed by the first write, so a failure
