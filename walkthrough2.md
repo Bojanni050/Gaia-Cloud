@@ -594,3 +594,9 @@ Deployment: push naar main deployt gaia-api.
 - Conclusions: Eén functie splitst de blokken in antwoord en redenering, voor stream en gewone respons. Al opgeslagen beschadigde antwoorden blijven zoals ze zijn: de eerste woorden van het antwoord zijn daarin niet terug te halen.
 - Actions: `services/gaia-api/src/contentBlocks.js` (nieuw), `src/generation/gaiaGenerator.js`, `src/hermesClient.js`, `test/contentBlocks.test.js` (nieuw). Validated: gaia-api tests groen, verify-architecture ok; niet live met het model geprobeerd.
 - Deployment: push naar main herbouwt de containers.
+
+## 2026-12-23 (Ruwe Mistral-audio opslaan)
+
+- Findings: De `source`-opname van de desktop is al door de server bewerkt (float32 naar PCM16, stiltes getrimd, niveau gelijkgetrokken, pauzes ertussen), dus niet wat Mistral stuurt.
+- Conclusions: Een los script in plaats van een dump op de server: geen extra opslag van audio in productie.
+- Actions: `services/gaia-api/scripts/dump-mistral-tts.js` (nieuw). Validated: tegen een nagebootste server, bytes identiek; niet tegen Mistral zelf.
