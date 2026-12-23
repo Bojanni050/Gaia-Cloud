@@ -612,3 +612,9 @@ Deployment: push naar main deployt gaia-api.
 - Findings: Een alinea die met `**160 hypotheses` begon klonk raar; de Markdown van het antwoord ging ongefilterd naar de stemprovider.
 - Conclusions: Op de server weghalen, voor alle stemmen en clients. Regeleinden blijven, want daarop wordt in delen geknipt.
 - Actions: `services/gaia-api/src/speech/speakable.js` (nieuw), `src/server.js`, `test/speakable.test.js` (nieuw). Validated: 1930/1930, verify-architecture ok; niet beluisterd.
+
+## 2026-12-23 (Lijstjes hoorbaar uit elkaar)
+
+- Findings: Genummerde lijstjes klonken raar. De nummers bleven staan en regels van een lijst worden vóór synthese tot één zin samengevoegd.
+- Conclusions: Elk item krijgt een punt; "2." wordt "2,".
+- Actions: `services/gaia-api/src/speech/speakable.js`, `test/speakable.test.js`. Validated: 1931/1931; niet beluisterd, er is nog geen opname van een lijstje.
