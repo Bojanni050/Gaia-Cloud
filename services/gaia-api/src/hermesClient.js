@@ -9,6 +9,8 @@
  * and `stream()` (SSE, added for docs/web-migration-plan.md's Phase B)
  * live behind this same client shape.
  */
+
+const { splitContent } = require('./contentBlocks');
 function createHermesClient({ baseUrl, model, authToken, fetchImpl = fetch, timeoutMs = 120000 }) {
   const root = String(baseUrl || '').replace(/\/+$/, '');
   if (!root) {
@@ -59,10 +61,8 @@ function createHermesClient({ baseUrl, model, authToken, fetchImpl = fetch, time
       console.error(`[hermes] unreadable response at ${root}`);
       throw new Error('hermes returned an unreadable response');
     }
-    const content = data && data.choices && data.choices[0] && data.choices[0].message
-      ? data.choices[0].message.content
-      : undefined;
-    if (typeof content !== 'string' || content.length === 0) {
+    const { content } = splitContent(data?.choices?.[0]?.message?.content);
+    if (content.length === 0) {
       console.error(`[hermes] no content in response at ${root}: ${JSON.stringify(data).slice(0, 200)}`);
       throw new Error('hermes returned no content');
     }
@@ -261,9 +261,10 @@ function parseSseFrame(frame) {
       const obj = JSON.parse(payload);
       const delta = obj?.choices?.[0]?.delta;
       if (delta) {
+        const { content, reasoning } = splitContent(delta.content);
         return {
-          content: delta.content || '',
-          reasoning: delta.reasoning_content || '',
+          content,
+          reasoning: delta.reasoning_content || reasoning,
         };
       }
     } catch (_) { /* malformed frame, skip */ }

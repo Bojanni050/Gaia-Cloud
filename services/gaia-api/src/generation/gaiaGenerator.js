@@ -34,6 +34,7 @@
  *   GAIA_NATIVE_AUTH_TOKEN  – optional bearer token.
  */
 
+const { splitContent } = require('../contentBlocks');
 const { duringToolCall } = require('./toolActivity');
 const { logLlmCall } = require('../logos/llmCallLog');
 const { logToolCall, logToolUnavailable, logToolRoundsExhausted, logToolRepeated } = require('../toolLog');
@@ -252,7 +253,7 @@ function createGaiaGenerator(options = {}) {
     }));
 
     const message = (data && data.choices && data.choices[0] && data.choices[0].message) || {};
-    const content = typeof message.content === 'string' ? message.content : '';
+    const { content } = splitContent(message.content);
     const toolCalls = Array.isArray(message.tool_calls) ? message.tool_calls.map(normalizeToolCall) : [];
     logCall(true, null, Date.now() - startedAt, 'generate');
     return { content, toolCalls };
@@ -521,9 +522,10 @@ function parseSseFrame(frame) {
       const obj = JSON.parse(payload);
       const delta = obj?.choices?.[0]?.delta;
       if (delta) {
+        const { content, reasoning } = splitContent(delta.content);
         return {
-          content: delta.content || '',
-          reasoning: delta.reasoning_content || '',
+          content,
+          reasoning: delta.reasoning_content || reasoning,
           toolCalls: Array.isArray(delta.tool_calls) ? delta.tool_calls : [],
         };
       }

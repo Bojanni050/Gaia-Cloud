@@ -587,3 +587,10 @@ Deployment: push naar main deployt gaia-api.
 - Conclusions: Alleen MCP krijgt ruimte (resultaat 32.000, beschrijving 2000, schema 12.000); desktop-skills houden 8000. Een volle MCP-melding past dan niet altijd in Express' 100 kB, dus de JSON-limiet gaat naar 1 MB. De prompt per beurt kan hierdoor merkbaar groter worden.
 - Actions: `services/gaia-api/src/desktopBroker.js`, `services/gaia-api/src/server.js`, `services/gaia-api/test/desktopBrokerMcp.test.js`, `docs/desktop-capability.md`; dezelfde waarden in Gaia Desktop. Validated: gaia-api 1924/1924, verify-architecture ok; niet live met een MCP-server geprobeerd.
 - Deployment: push naar main herbouwt de containers.
+
+## 2026-12-23 ([object Object] in antwoorden)
+
+- Findings: Een antwoord begon met een lange reeks `[object Object]`, ook in de opgeslagen geschiedenis. Een redenerend model (Mistral) stuurt `content` tijdens het nadenken als lijst van blokken; die werd als tekst aan elkaar geplakt.
+- Conclusions: Eén functie splitst de blokken in antwoord en redenering, voor stream en gewone respons. Al opgeslagen beschadigde antwoorden blijven zoals ze zijn: de eerste woorden van het antwoord zijn daarin niet terug te halen.
+- Actions: `services/gaia-api/src/contentBlocks.js` (nieuw), `src/generation/gaiaGenerator.js`, `src/hermesClient.js`, `test/contentBlocks.test.js` (nieuw). Validated: gaia-api tests groen, verify-architecture ok; niet live met het model geprobeerd.
+- Deployment: push naar main herbouwt de containers.
