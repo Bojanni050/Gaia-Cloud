@@ -580,3 +580,10 @@ Deployment: push naar main deployt gaia-api.
 - Conclusions: Alleen opvragingen (geheugen, web, terugkijken, bestand lezen/zoeken) worden ontdubbeld; elke andere aanroep wist dat geheugen, want die kan iets veranderd hebben. MCP-tools tellen als onbekend en worden niet ontdubbeld. Bij de ruime limiet krijgt het model twee rondes voor de grens een waarschuwing; bij 3 niet, die zou al na de eerste ronde komen. Plafonds blijven 10 en 3.
 - Actions: `services/gaia-api/src/generation/gaiaGenerator.js`, `services/gaia-api/src/toolLog.js` (`tool.repeated`), `services/gaia-api/test/gaiaGenerator.test.js`, `docs/architecture.md`. Validated: gaia-api 1923/1923, verify-architecture ok.
 - Deployment: push naar main herbouwt de containers.
+
+## 2026-12-23 (Ruimere limieten voor MCP-tools)
+
+- Findings: MCP-resultaten werden op 8000 tekens afgekapt, beschrijvingen op 400 en schema's boven 6000 tekens vielen weg. Servers als Composio antwoorden en beschrijven veel uitgebreider.
+- Conclusions: Alleen MCP krijgt ruimte (resultaat 32.000, beschrijving 2000, schema 12.000); desktop-skills houden 8000. Een volle MCP-melding past dan niet altijd in Express' 100 kB, dus de JSON-limiet gaat naar 1 MB. De prompt per beurt kan hierdoor merkbaar groter worden.
+- Actions: `services/gaia-api/src/desktopBroker.js`, `services/gaia-api/src/server.js`, `services/gaia-api/test/desktopBrokerMcp.test.js`, `docs/desktop-capability.md`; dezelfde waarden in Gaia Desktop. Validated: gaia-api 1924/1924, verify-architecture ok; niet live met een MCP-server geprobeerd.
+- Deployment: push naar main herbouwt de containers.

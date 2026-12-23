@@ -145,3 +145,14 @@ test('the awareness block names the MCP tools, and caps a long list', () => {
   const capped = renderCapabilityAwareness([{ id: 'desktop', mcpTools: many }]);
   assert.match(capped, /and 8 more/);
 });
+
+test('an MCP result gets more room than a desktop skill, and is still bounded', async () => {
+  const broker = createDesktopBroker({ logger: () => {} });
+  const frames = [];
+  const turn = broker.forTurn({ emit: (v) => frames.push(v), conversationId: 'c1', tools: [row({ confirm: false })] });
+  const pending = turn.onToolCall('mcp_cortexiq_recall', { query: 'koffie' });
+  await tick();
+  broker.complete(frames[0].id, { ok: true, output: 'x'.repeat(40_000) });
+  const text = await pending;
+  assert.ok(text.endsWith(`\n${'x'.repeat(32_000)}…`));
+});

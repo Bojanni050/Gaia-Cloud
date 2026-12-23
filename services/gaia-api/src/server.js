@@ -450,7 +450,9 @@ function createApp(env = process.env) {
   const adminAuth = createOperatorAuth(env.GAIA_ADMIN_TOKEN, { logger: console });
 
   const app = express();
-  app.use(express.json());
+  // A desktop turn carries its MCP tool report (up to 25 descriptions and
+  // schemas), which can outgrow the 100kb default.
+  app.use(express.json({ limit: '1mb' }));
 
   // Request log — server-side only, so failures are diagnosable without
   // leaking anything to clients.
