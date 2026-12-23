@@ -68,6 +68,7 @@ const { emitDigest } = require('./kairos/emitter');
 const { createPatternManager } = require('./reasoning/patternManager');
 const { createFromEnv: createNativeGeneratorFromEnv } = require('./generation/gaiaGenerator');
 const mimoTts = require('./speech/mimoTts');
+const { speakable } = require('./speech/speakable');
 const { createFromEnv: createTtsFromEnv } = mimoTts;
 const { performTurn, performStreamingTurn } = require('./turn');
 const { skipWhileRunning } = require('./skipWhileRunning');
@@ -1175,7 +1176,7 @@ function createApp(env = process.env) {
       ttsLog.record({ ...logBase, outcome: 'not-configured', error: 'speech is not configured', status: 503, durationMs: 0 });
       return { error: { status: 503, message: 'speech is not configured' } };
     }
-    return { text, language, effectiveTts, logBase };
+    return { text: speakable(text), language, effectiveTts, logBase };
   }
 
   /** Milliseconds since `start`, rounded to 0.01 ms like the other timing logs. */

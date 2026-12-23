@@ -606,3 +606,9 @@ Deployment: push naar main deployt gaia-api.
 - Findings: Een los script en de desktop-dump naast elkaar was twee keer werk, en het script gaf een andere synthese dan wat Gaia had uitgesproken.
 - Conclusions: De server bewaart op verzoek (`x-gaia-speech-raw`) de onbewerkte audio van precies die aanvraag: één antwoord, in het geheugen, weg na ophalen. Alleen Mistral meldt ruwe audio.
 - Actions: `services/gaia-api/src/server.js` (`GET /speech/raw/:id`), `src/speech/mistralTts.js`, `test/server.test.js`, `docs/architecture.md`; `scripts/dump-mistral-tts.js` verwijderd. Validated: gaia-api 1928/1928, verify-architecture ok; niet live.
+
+## 2026-12-23 (Opmaak niet voorlezen)
+
+- Findings: Een alinea die met `**160 hypotheses` begon klonk raar; de Markdown van het antwoord ging ongefilterd naar de stemprovider.
+- Conclusions: Op de server weghalen, voor alle stemmen en clients. Regeleinden blijven, want daarop wordt in delen geknipt.
+- Actions: `services/gaia-api/src/speech/speakable.js` (nieuw), `src/server.js`, `test/speakable.test.js` (nieuw). Validated: 1930/1930, verify-architecture ok; niet beluisterd.
