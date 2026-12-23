@@ -20,10 +20,10 @@ function speakable(text) {
     .replace(/(?<![\w*])\*(?=\S)([^*\n]*?\S)\*(?![\w*])/g, '$1')
     .replace(/(?<![\w_])_(?=\S)([^_\n]*?\S)_(?![\w_])/g, '$1')
     .replace(/`+/g, '')
-    // List items: a voice gets their lines as one sentence, so each is closed with a period, and
-    // "2." becomes "2," — a number with a period reads as an ordinal or as the end of a sentence.
-    .replace(/^[ \t]*(?:[-*+]|(\d{1,3})[.)])[ \t]+(.*?)[ \t]*\r?$/gm, (_, number, item) =>
-      `${number ? `${number}, ` : ''}${item}${/[.!?:;,…]$/.test(item) ? '' : '.'}`);
+    // List items: a voice gets their lines as one sentence, so each is closed with a period. The
+    // numbers go: spoken in the middle of running text they sound wrong, and the screen shows them.
+    .replace(/^[ \t]*(?:[-*+]|\d{1,3}[.)])[ \t]+(.*?)[ \t]*\r?$/gm, (_, item) =>
+      `${item}${/[.!?:;,…]$/.test(item) ? '' : '.'}`);
   return plain.trim() ? plain : String(text);
 }
 

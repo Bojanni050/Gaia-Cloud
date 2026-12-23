@@ -11,7 +11,7 @@ test('markdown is not read out', () => {
 });
 
 test('list items are spoken one by one', () => {
-  assert.equal(speakable('1. bla bla\n2. blalala.\n3) **klaar**'), '1, bla bla.\n2, blalala.\n3, klaar.');
+  assert.equal(speakable('1. bla bla\n2. blalala.\n3) **klaar**'), 'bla bla.\nblalala.\nklaar.');
   assert.equal(speakable('- een\r\n- twee?'), 'een.\ntwee?');
   assert.equal(speakable('Het was in 2026. Daarna niet.'), 'Het was in 2026. Daarna niet.');
 });

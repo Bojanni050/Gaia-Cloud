@@ -618,3 +618,9 @@ Deployment: push naar main deployt gaia-api.
 - Findings: Genummerde lijstjes klonken raar. De nummers bleven staan en regels van een lijst worden vóór synthese tot één zin samengevoegd.
 - Conclusions: Elk item krijgt een punt; "2." wordt "2,".
 - Actions: `services/gaia-api/src/speech/speakable.js`, `test/speakable.test.js`. Validated: 1931/1931; niet beluisterd, er is nog geen opname van een lijstje.
+
+## 2026-12-23 (Lijstnummers niet meer voorlezen)
+
+- Findings: Uitgesproken lijstnummers ("13,") klonken als iets vreemds vóór het punt.
+- Conclusions: Nummers weglaten in de gesproken tekst; op het scherm blijven ze.
+- Actions: `services/gaia-api/src/speech/speakable.js`, `test/speakable.test.js`. Validated: 1931/1931; niet beluisterd.
